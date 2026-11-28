@@ -412,7 +412,8 @@ function openLb(id){
   document.body.style.overflow="hidden";
   $("#fab").hidden=true;
   renderLb();
-  if(S.focusC){S.focusC=false;var ci=$("#cm-in");if(ci){ci.scrollIntoView({block:"center"});ci.focus()}}else{var c=$("#lb-root .lb-close");if(c)c.focus()}
+  var lbe=$("#lb-root .lb");if(lbe){lbe.classList.add("enter");setTimeout(function(){lbe.classList.remove("enter")},400)}
+  if(S.focusC){S.focusC=false;setTimeout(function(){var ci=$("#cm-in");if(ci&&S.lb)ci.scrollIntoView({behavior:"smooth",block:"center"})},320)}else{var c=$("#lb-root .lb-close");if(c)c.focus({preventScroll:true})}
 }
 function closeLb(){
   S.lb=null;S.editing=false;S.pendingDel=null;

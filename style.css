@@ -428,3 +428,21 @@ button.skc:active{filter:brightness(.97)}
 .slot.pol .qc.me{box-shadow:none;background:#e3f2fd}
 .slot.pol .qc small{color:#4a5266}
 .slot.pol .qpick{position:absolute;bottom:calc(100% + 4px);inset-inline-end:-2px;width:max-content;max-width:210px;z-index:6;box-shadow:0 6px 16px rgba(30,40,70,.25)}
+
+/* ===== v4 fixes ===== */
+input,textarea,select{font-size:16px !important}
+@keyframes lbin{from{opacity:0}to{opacity:1}}
+@keyframes lbup{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.lb.enter{animation:lbin .22s ease-out}
+.lb.enter .lb-box{animation:lbup .28s cubic-bezier(.2,.8,.2,1)}
+.lb{scroll-behavior:smooth}
+.slot.pol .qr{position:static}
+.slot.pol .cap{min-height:34px;padding-top:6px}
+.slot.pol .qc{min-height:32px;padding:3px 7px;font-size:16px;gap:4px}
+.slot.pol .qc small{font-size:13px}
+.slot.pol .capn{font-size:13px}
+.slot.pol .qpick{bottom:42px;inset-inline:6px;width:auto;max-width:none;justify-content:center;gap:2px;padding:5px}
+.slot.pol .qpick .qc{font-size:20px;min-height:36px;padding:2px 6px}
+.slot.pol .qc{font-size:15px;min-height:30px}
+.slot.pol .qpick .qc{font-size:18px;min-height:32px;padding:1px 4px}
+.slot.pol .qpick{bottom:48px;gap:0}
