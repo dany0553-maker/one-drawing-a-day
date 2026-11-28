@@ -186,12 +186,125 @@ function authHTML(){
     '<button class="linkbtn" type="button" data-act="authmode">'+(su?"כבר יש לי חשבון":"אין לי חשבון עדיין")+'</button></form>';
 }
 
+var NFI={
+  bell:'<svg viewBox="0 0 32 32" width="22" height="22" fill="none" stroke="#1d2230" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 22V15a8 8 0 0 1 16 0v7l2 2H6z" fill="#fff"/><path d="M13.5 27.5a3 3 0 0 0 5 0"/><circle cx="23.5" cy="8.5" r="2.4" fill="#f7b928" stroke="none"/></svg>',
+  set:'<svg viewBox="0 0 32 32" width="22" height="22" fill="none" stroke="#1d2230" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h22M5 16h22M5 23h22"/><circle cx="21" cy="9" r="3.2" fill="#fff"/><circle cx="11" cy="16" r="3.2" fill="#f7b928"/><circle cx="19" cy="23" r="3.2" fill="#fff"/></svg>'
+};
 function headerHTML(){
   var nm=S.uid?nameOf(S.uid):"";
   var dn=S.uid?dayNum(S.uid,ymd(new Date())):"";
+  var nu=nfUnread();
   return '<header class="top2"><div class="top-r"><button type="button" class="sticker" data-act="gal-open" aria-label="הציורים שלי">המחברת של '+esc(nm)+' ›</button>'+
-    '<p class="sub"><span><b>'+(S.uid?count(S.uid):0)+'</b> ציורים</span><button class="linkbtn" data-act="start-open">ההגדרות שלי</button><button class="linkbtn" data-act="logout">התנתקות</button></p></div>'+
+    '<div class="hbtns"><button type="button" class="rb" data-act="nf-open" aria-label="התראות'+(nu?', '+nu+' חדשות':'')+'">'+NFI.bell+(nu?'<span class="rbadge">'+(nu>99?'99+':nu)+'</span>':'')+'</button>'+
+    '<button type="button" class="rb" data-act="start-open" aria-label="ההגדרות שלי">'+NFI.set+'</button></div></div>'+
     '<div class="stamp2" aria-label="יום '+dn+'"><div><b>'+dn+'</b><span>יום</span></div></div></header>';
+}
+
+/* ---------- notifications ---------- */
+function nfKey(){return "nf-seen-"+(S.uid||"")}
+function nfLoad(){try{var v=localStorage.getItem(nfKey());return v?new Set(JSON.parse(v)):null}catch(e){return null}}
+function nfSave(set){try{localStorage.setItem(nfKey(),JSON.stringify(Array.from(set).slice(-3000)))}catch(e){}}
+function nfItems(){
+  var items=[];
+  S.drawings.forEach(function(d){
+    if(d.uid!==S.uid)return;
+    var rs=[];
+    Object.keys(d.reactions||{}).forEach(function(u){if(u!==S.uid&&d.reactions[u])rs.push({u:u,e:d.reactions[u],k:"r:"+d.id+":"+u+":"+d.reactions[u]})});
+    if(rs.length)items.push({type:"r",d:d,rs:rs,keys:rs.map(function(r){return r.k}),t:0});
+    (d.comments||[]).forEach(function(c){if(c.uid!==S.uid)items.push({type:"c",d:d,c:c,keys:["c:"+c.id],t:Date.parse(c.at)||0})});
+  });
+  return items;
+}
+function nfUnread(){
+  if(!S.loaded||!S.uid)return 0;
+  var seen=nfLoad();
+  if(!seen){var all=new Set();nfItems().forEach(function(i){i.keys.forEach(function(k){all.add(k)})});nfSave(all);return 0}
+  var n=0;nfItems().forEach(function(i){i.keys.forEach(function(k){if(!seen.has(k))n++})});
+  return n;
+}
+function ago(iso){
+  var m=Math.round((Date.now()-Date.parse(iso))/60000);
+  if(isNaN(m))return "";
+  if(m<1)return "הרגע";if(m<60)return "לפני "+(m===1?"דקה":m+" דקות");
+  var h=Math.round(m/60);if(h<24)return "לפני "+(h===1?"שעה":h+" שעות");
+  var dd=Math.round(h/24);return dd===1?"אתמול":"לפני "+dd+" ימים";
+}
+function nfRoot(){
+  var r=document.getElementById("nf-root");
+  if(!r){r=document.createElement("div");r.id="nf-root";document.body.appendChild(r)}
+  return r;
+}
+function nfSorted(){
+  var seen=nfLoad()||new Set(),items=nfItems();
+  items.forEach(function(i){i.isNew=i.keys.some(function(k){return !seen.has(k)})});
+  items.sort(function(a,b){return (b.isNew-a.isNew)||(b.t-a.t)||(a.d.date<b.d.date?1:-1)});
+  return items;
+}
+function nfRow(i){
+  var who,txt,sub;
+  if(i.type==="r"){
+    var others=i.rs,first=others[0],emo=Array.from(new Set(others.map(function(r){return r.e}))).join("");
+    who=first.u;
+    txt=others.length===1?'<b>'+esc(nameOf(first.u))+'</b> הגיב/ה '+first.e+' על הציור שלך':'<b>'+esc(nameOf(first.u))+' ועוד '+(others.length-1)+'</b> הגיבו '+emo+' על הציור שלך';
+    sub='הציור מ-'+esc(fmtShort(i.d.date));
+  }else{
+    who=i.c.uid;
+    txt='<b>'+esc(nameOf(i.c.uid))+'</b> כתב/ה: <span class="nfq">״'+esc(i.c.body.length>60?i.c.body.slice(0,60)+"…":i.c.body)+'״</span>';
+    sub=esc(ago(i.c.at))+' · הציור מ-'+esc(fmtShort(i.d.date));
+  }
+  return '<button type="button" class="nfrow'+(i.isNew?' new':'')+'" data-act="nf-go" data-id="'+esc(i.d.id)+'" data-c="'+(i.type==="c"?1:0)+'" data-k="'+esc(i.keys.join("|"))+'"><span class="nfav">'+marker(who,18)+'</span><span class="nft">'+txt+'<small>'+sub+'</small></span><span class="nfth">'+imgTag(i.d,"")+'</span>'+(i.isNew?'<span class="nfd" aria-hidden="true"></span>':'')+'</button>';
+}
+function nfOpen(){
+  nfPrevClose();
+  var items=nfSorted().slice(0,60);
+  var nw=items.filter(function(i){return i.isNew}),old=items.filter(function(i){return !i.isNew});
+  var body=items.length?
+    (nw.length?'<div class="nfsec"><span>חדש</span></div>'+nw.map(nfRow).join(""):"")+
+    (old.length?'<div class="nfsec"><span>'+(nw.length?"קודם":"התראות")+'</span></div>'+old.map(nfRow).join(""):""):
+    '<div class="nfempty"><div>'+NFI.bell.replace('width="22" height="22"','width="64" height="64"')+'</div><p><b>הכול שקט</b></p><p>כשמישהו יגיב על הציור שלך, תראה את זה כאן.</p></div>';
+  nfRoot().innerHTML='<div class="nfv" role="dialog" aria-modal="true" aria-label="התראות"><div class="nf-top"><span class="sticker">התראות</span><button class="icon" data-act="nf-close" aria-label="סגירה">×</button></div><div class="nf-list">'+body+'</div></div>';
+  document.body.style.overflow="hidden";$("#fab").hidden=true;
+  var all=nfLoad()||new Set();
+  nfItems().forEach(function(i){i.keys.forEach(function(k){all.add(k)})});
+  nfSave(all);render();
+  S.nfOpen=true;
+}
+function nfPrevRoot(){
+  var r=document.getElementById("nfp-root");
+  if(!r){r=document.createElement("div");r.id="nfp-root";document.body.appendChild(r)}
+  return r;
+}
+function nfPrevOpen(btn){
+  var items=nfSorted().slice(0,3);
+  var nn=items.filter(function(i){return i.isNew}).length;
+  var r=btn.getBoundingClientRect(),vw=document.documentElement.clientWidth;
+  var w=Math.min(310,vw-32),left=Math.max(16,Math.min(vw-16-w,r.left+r.width/2-w/2)),ax=r.left+r.width/2-left;
+  var body=items.length?'<div class="nfsec"><span>'+(nn?'חדש · '+nn:'אחרונות')+'</span></div>'+items.map(nfRow).join(""):'<div class="nfempty small"><p><b>הכול שקט</b></p><p>אין התראות עדיין.</p></div>';
+  nfPrevRoot().innerHTML='<div class="nfp-bg" data-act="nfp-bg"><div class="nfp" style="top:'+(r.bottom+10)+'px;left:'+left+'px;width:'+w+'px"><span class="nfp-arrow" style="left:'+(ax-8)+'px"></span>'+body+'<button type="button" class="nfp-all" data-act="nf-open">לכל ההתראות ›</button></div></div>';
+  S.nfPrev=true;
+}
+function nfPrevClose(){if(S.nfPrev){S.nfPrev=false;nfPrevRoot().innerHTML=""}}
+(function(){
+  var tm=null;
+  document.addEventListener("pointerdown",function(e){
+    var b=e.target.closest&&e.target.closest('[data-act="nf-open"].rb');
+    if(!b)return;
+    clearTimeout(tm);
+    tm=setTimeout(function(){S.nfLP=true;nfPrevOpen(b)},450);
+  });
+  var stop=function(){clearTimeout(tm);setTimeout(function(){S.nfLP=false},450)};
+  document.addEventListener("pointerup",stop);
+  document.addEventListener("pointercancel",function(){clearTimeout(tm)});
+  document.addEventListener("pointermove",function(e){if(e.pointerType==="mouse")return;});
+  document.addEventListener("contextmenu",function(e){
+    var b=e.target.closest&&e.target.closest(".rb");
+    if(b){e.preventDefault()}
+  });
+})();
+function nfClose(){
+  S.nfOpen=false;nfRoot().innerHTML="";
+  document.body.style.overflow=(S.lb||S.sheet)?"hidden":"";
+  render();
 }
 
 /* ---------- streaks ---------- */
@@ -1030,7 +1143,7 @@ function openStart(first){
     '<p class="hint">הצורה והצבע שלך מסמנים אותך בכל מקום באפליקציה, והם לא ישתנו כשמצטרפים אחרים.</p>'+
     pickerHTML(S.setShape,S.setColor,"set")+
     '<div><label for="start-in" class="lb-date">תאריך הציור הראשון</label><input id="start-in" class="note-in" type="date" max="'+t+'" value="'+esc(startOf(S.uid))+'"></div>'+
-    '<p class="msg" id="start-msg" role="alert"></p>'+
+    '<p class="msg" id="start-msg" role="alert"></p>'+(first===true?'':'<button type="button" class="linkbtn out" data-act="logout">התנתקות</button>')+
     '<div class="sheet-foot"><button class="btn" data-act="start-close">ביטול</button><button class="btn primary" data-act="start-save">שמירה</button></div></div></div>';
 }
 function closeStart(){
@@ -1143,8 +1256,9 @@ document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");
   if(!el)return;
   var a=el.getAttribute("data-act");
-  if(a==="lb-bg"||a==="sheet-bg"||a==="start-bg"||a==="ch-bg"){
+  if(a==="lb-bg"||a==="sheet-bg"||a==="start-bg"||a==="ch-bg"||a==="nfp-bg"){
     if(e.target!==el)return;
+    if(a==="nfp-bg"){nfPrevClose();return}
     if(a==="ch-bg"){closeChooser();return}
     if(a==="lb-bg")closeLb();else if(a==="start-bg")closeStart();else if(!U.busy)closeSheet();
     return;
@@ -1188,6 +1302,10 @@ document.addEventListener("click",function(e){
       break;
     case "cmdel":delComment(el.getAttribute("data-cid"));break;
     case "start-open":openStart();break;
+    case "nf-open":if(S.nfLP&&el.classList.contains("rb")){S.nfLP=false;break}nfOpen();break;
+    case "nfp-bg":nfPrevClose();break;
+    case "nf-close":nfClose();break;
+    case "nf-go":var nk=el.getAttribute("data-k");if(nk){var sn=nfLoad()||new Set();nk.split("|").forEach(function(k){sn.add(k)});nfSave(sn)}nfPrevClose();var nid=el.getAttribute("data-id");S.focusC=el.getAttribute("data-c")==="1";nfClose();openLb(nid);break;
     case "start-close":closeStart();break;
     case "start-save":saveStart();break;
     case "lb-close":closeLb();break;
@@ -1228,6 +1346,8 @@ document.addEventListener("keydown",function(e){
   if(e.key==="Escape"){
     if(document.getElementById("chooser-root")&&document.getElementById("chooser-root").innerHTML){closeChooser();return}
     if(SC&&!SC.busy){closeScan();return}
+    if(S.nfPrev){nfPrevClose();return}
+    if(S.nfOpen&&!S.lb){nfClose();return}
     if(S.startModal){closeStart();return}
     if(S.sheet&&!U.busy){closeSheet();return}
     if(S.lb){if(S.editing){S.editing=false;renderLb()}else closeLb()}
