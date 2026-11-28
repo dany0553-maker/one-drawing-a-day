@@ -411,3 +411,20 @@ button.sticker{border:0;font-family:inherit;cursor:pointer}
 
 button.skc{border:0;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button.skc:active{filter:brightness(.97)}
+
+.slot .qc{white-space:nowrap;flex-wrap:nowrap;letter-spacing:-1px}
+.slot .qc small{letter-spacing:0;margin-inline-start:2px}
+
+/* ===== v4: polaroid caption row ===== */
+.slot.pol{aspect-ratio:auto;overflow:visible;padding:6px 6px 5px;border:0;display:block}
+.slot.pol .pimg{position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--surface2)}
+.slot.pol .cap{display:flex;flex-wrap:wrap;align-items:center;gap:1px 4px;padding:5px 1px 0;min-height:28px}
+.slot.pol .capn{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;min-width:0;flex:1 1 auto}
+.slot.pol .capn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.slot.pol .qr{position:relative;inset:auto;bottom:auto;flex-direction:row;align-items:center;max-width:none;margin-inline-start:auto}
+.slots[style*="--n:3"] .slot.pol .qr{bottom:auto}
+.slot.pol .qra{gap:0}
+.slot.pol .qc{background:transparent;box-shadow:none;border-radius:8px;padding:2px 4px;min-height:24px;font-size:12px}
+.slot.pol .qc.me{box-shadow:none;background:#e3f2fd}
+.slot.pol .qc small{color:#4a5266}
+.slot.pol .qpick{position:absolute;bottom:calc(100% + 4px);inset-inline-end:-2px;width:max-content;max-width:210px;z-index:6;box-shadow:0 6px 16px rgba(30,40,70,.25)}

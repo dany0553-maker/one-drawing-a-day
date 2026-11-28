@@ -339,14 +339,14 @@ function qrHTML(d){
   var counts={},mine=(S.uid&&d.reactions)?d.reactions[S.uid]:"";
   Object.keys(d.reactions||{}).forEach(function(k){var e=d.reactions[k];if(e)counts[e]=(counts[e]||0)+1});
   var id=esc(d.id);
-  var chips=Object.keys(counts).map(function(e){
-    return '<button class="qc'+(mine===e?' me':'')+'" data-act="qreact" data-id="'+id+'" data-e="'+e+'" aria-pressed="'+(mine===e)+'">'+e+'<small>'+counts[e]+'</small></button>';
-  }).join("");
+  var ks=Object.keys(counts).sort(function(x,y){return counts[y]-counts[x]});
+  var total=ks.reduce(function(n,e){return n+counts[e]},0);
   var open=S.pick===d.id;
   var picker=open?'<div class="qpick">'+REACTS.map(function(e){return '<button class="qc'+(mine===e?' me':'')+'" data-act="qreact" data-id="'+id+'" data-e="'+e+'" aria-label="תגובה '+e+'">'+e+'</button>'}).join("")+'</div>':"";
   var nc=(d.comments||[]).length;
-  return '<div class="qr" data-id="'+id+'">'+(picker||(chips?'<div class="qrow">'+chips+'</div>':""))+
-    '<div class="qra">'+(canUpload()?'<button class="qc add" data-act="qpick" data-id="'+id+'" aria-label="'+(open?"סגירה":"הוספת אימוג׳י")+'">'+(open?'×':'☺+')+'</button>':'')+
+  var sum=ks.length?ks.slice(0,2).join("")+'<small>'+total+'</small>':'☺+';
+  return '<div class="qr" data-id="'+id+'">'+picker+
+    '<div class="qra">'+(canUpload()||ks.length?'<button class="qc add'+(mine?' me':'')+'" data-act="qpick" data-id="'+id+'" aria-label="'+(open?"סגירה":"תגובות אימוג׳י")+'">'+(open?'×':sum)+'</button>':'')+
     '<button class="qc" data-act="open" data-focus="c" data-id="'+id+'" aria-label="תגובות">💬'+(nc?'<small>'+nc+'</small>':'')+'</button></div></div>';
 }
 function refreshQr(d){
@@ -362,10 +362,9 @@ function slotHTML(date,uid){
       return '<button class="slot empty add" data-act="add" data-date="'+date+'"><span class="plus" aria-hidden="true">+</span><span>להוסיף ציור</span></button>';
     return '<div class="slot empty">'+(date===t?"עוד לא העלו":"לא צויר")+'</div>';
   }
-  return '<div class="tile"><div class="slot"><button class="slot-img" data-act="open" data-id="'+esc(d.id)+'" aria-label="'+esc("ציור של "+nameOf(uid)+", "+fmtShort(date))+'">'+
-    imgTag(d,"ציור של "+nameOf(uid))+
-    '<span class="who">'+marker(uid,12)+'<b>'+esc(nameOf(uid))+'</b></span><span class="dayn">יום '+dayNum(uid,date)+'</span></button>'+
-    qrHTML(d)+'</div></div>';
+  return '<div class="tile"><div class="slot pol"><div class="pimg"><button class="slot-img" data-act="open" data-id="'+esc(d.id)+'" aria-label="'+esc("ציור של "+nameOf(uid)+", "+fmtShort(date))+'">'+
+    imgTag(d,"ציור של "+nameOf(uid))+'</button></div>'+
+    '<div class="cap"><span class="capn">'+marker(uid,12)+'<b>'+esc(nameOf(uid))+'</b></span>'+qrHTML(d)+'</div></div></div>';
 }
 
 function daysHTML(){
