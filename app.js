@@ -259,9 +259,9 @@ function skCard(uid){
   var risk=(!i.drewToday)?'<div class="skc-r">'+(me?'עוד לא ציירת':'עוד לא היום')+'</div>':'<div class="skc-r ok">ציירת היום</div>';
   if(!i.drewToday&&!me)risk='<div class="skc-r">עוד לא היום</div>';
   if(i.drewToday&&!me)risk='<div class="skc-r ok">צייר/ה היום</div>';
-  return '<div class="skc'+(me?' me':'')+'"><div class="skc-n">'+marker(uid,16)+'<span>'+esc(nameOf(uid))+'</span></div>'+
+  return '<button type="button" class="skc'+(me?' me':'')+'" data-act="gal-user" data-uid="'+esc(uid)+'" aria-label="המחברת של '+esc(nameOf(uid))+'"><div class="skc-n">'+marker(uid,16)+'<span>'+esc(nameOf(uid))+'</span></div>'+
     '<div class="skc-num" style="color:'+c+'">'+i.cur+'</div><div class="skc-l">'+(i.cur===1?'יום ברצף':'ימים ברצף')+'</div>'+
-    ''+risk+'</div>';
+    ''+risk+'</button>';
 }
 function todayStatusHTML(){
   var t=ymd(new Date()),done=0;

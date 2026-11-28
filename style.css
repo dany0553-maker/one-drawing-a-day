@@ -408,3 +408,6 @@ button.sticker{border:0;font-family:inherit;cursor:pointer}
 .skc-num{font-size:36px;margin-top:2px}
 .skc-l{font-size:10px;margin-bottom:0}
 .skc-r{font-size:10px;margin-top:5px}
+
+button.skc{border:0;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button.skc:active{filter:brightness(.97)}
