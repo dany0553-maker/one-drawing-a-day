@@ -69,6 +69,8 @@ function promptFor(date){
   var n=dayDiff(base,date);
   return P[((n%P.length)+P.length)%P.length];
 }
+var PROMPTS_FROM="2026-11-21";
+function promptShown(date){return date>=PROMPTS_FROM?promptFor(date):""}
 function nameOf(uid){var n=S.names[uid];if(n)return n;return uid===S.uid?"אני":"חבר/ה"}
 
 /* ---------- personal start dates ---------- */
@@ -116,7 +118,7 @@ function compute(){
   S.first=min;
   if(S.filter!=="all"&&!set.has(S.filter))S.filter="all";
 }
-function visible(){if(S.gal&&S.uid)return S.drawings.filter(function(d){return d.uid===S.uid});return S.drawings.filter(function(d){return S.filter==="all"||d.uid===S.filter})}
+function visible(){if(S.gal&&S.uid)return S.drawings.filter(function(d){return d.uid===(S.galUid||S.uid)});return S.drawings.filter(function(d){return S.filter==="all"||d.uid===S.filter})}
 function lbList(){
   return visible().slice().sort(function(a,b){
     if(a.date===b.date)return S.order.indexOf(a.uid)-S.order.indexOf(b.uid);
@@ -153,15 +155,16 @@ function render(){
 }
 
 function galHTML(){
-  var mine=S.drawings.filter(function(d){return d.uid===S.uid}).sort(function(a,b){return a.date<b.date?1:-1});
+  var gu=S.galUid||S.uid,own=gu===S.uid;
+  var mine=S.drawings.filter(function(d){return d.uid===gu}).sort(function(a,b){return a.date<b.date?1:-1});
   var cells=mine.map(function(d){
     return '<button class="gcell" data-act="open" data-id="'+esc(d.id)+'" aria-label="'+esc(fmtShort(d.date))+'">'+imgTag(d,fmtShort(d.date))+
-      '<span class="gd">'+esc(fmtShort(d.date))+'</span><span class="gn">יום '+dayNum(S.uid,d.date)+'</span></button>';
+      '<span class="gd">'+esc(fmtShort(d.date))+'</span><span class="gn">יום '+dayNum(gu,d.date)+'</span></button>';
   }).join("");
-  return '<header class="top2"><div class="top-r"><span class="sticker">המחברת שלי</span>'+
+  return '<header class="top2"><div class="top-r"><span class="sticker">'+(own?"המחברת שלי":"המחברת של "+esc(nameOf(gu)))+'</span>'+
     '<p class="sub"><b>'+mine.length+'</b> ציורים</p></div>'+
     '<button type="button" class="sticker home" data-act="gal-close" aria-label="חזרה לבית"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><path d="M5 16 16 5l11 11M8 14v12h16V14" fill="none" stroke="#1d2230" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>'+
-    (mine.length?'<div class="ggrid">'+cells+'</div>':'<div class="note-box">עוד אין ציורים. העלה את הראשון.</div>');
+    (mine.length?'<div class="ggrid">'+cells+'</div>':'<div class="note-box">'+(own?"עוד אין ציורים. העלה את הראשון.":"עוד אין ציורים למחברת הזו.")+'</div>');
 }
 function setupHTML(){
   return '<div class="setup"><h2>עוד לא חיברנו מאגר</h2><p>פתחו את הקובץ <code>config.js</code> ומלאו את <code>SUPABASE_URL</code> ואת <code>SUPABASE_ANON_KEY</code>. ההוראות בקובץ README.</p></div>';
@@ -258,13 +261,23 @@ function skCard(uid){
   if(i.drewToday&&!me)risk='<div class="skc-r ok">צייר/ה היום</div>';
   return '<div class="skc'+(me?' me':'')+'"><div class="skc-n">'+marker(uid,16)+'<span>'+esc(nameOf(uid))+'</span></div>'+
     '<div class="skc-num" style="color:'+c+'">'+i.cur+'</div><div class="skc-l">'+(i.cur===1?'יום ברצף':'ימים ברצף')+'</div>'+
-    '<div class="skc-d">'+dots+'</div>'+risk+'</div>';
+    ''+risk+'</div>';
+}
+function todayStatusHTML(){
+  var t=ymd(new Date()),done=0;
+  var rows=S.order.map(function(u){
+    var on=S.drawings.some(function(d){return d.uid===u&&d.date===t});
+    if(on)done++;
+    return '<button type="button" class="tsl" data-act="gal-user" data-uid="'+esc(u)+'">'+marker(u,13)+'<span class="tsn">'+esc(nameOf(u))+'</span>'+
+      '<span class="tsk'+(on?' on':'')+'" style="--c:'+pColor(u)+'" aria-label="'+(on?'העלה היום':'עוד לא העלה היום')+'">'+(on?'<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5 6.7 11.5 12.5 4.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>':'')+'</span></button>';
+  }).join("");
+  return '<div class="tstat'+(S.order.length>6?' two':'')+'"><h4><span>מי העלה היום</span><small>'+done+'/'+S.order.length+'</small></h4><div class="tsg">'+rows+'</div></div>';
 }
 function streaksHTML(){
   if(!S.order.length)return "";
   var arr=S.order.map(function(u){return {u:u,c:streakInfo(u).cur}})
     .sort(function(a,b){return b.c-a.c||S.order.indexOf(a.u)-S.order.indexOf(b.u)});
-  return '<div class="skrow">'+arr.map(function(o){return skCard(o.u)}).join("")+'</div>';
+  return '<div class="skrow">'+todayStatusHTML()+arr.map(function(o){return skCard(o.u)}).join("")+'</div>';
 }
 
 function todayHTML(){
@@ -332,9 +345,9 @@ function qrHTML(d){
   var open=S.pick===d.id;
   var picker=open?'<div class="qpick">'+REACTS.map(function(e){return '<button class="qc'+(mine===e?' me':'')+'" data-act="qreact" data-id="'+id+'" data-e="'+e+'" aria-label="תגובה '+e+'">'+e+'</button>'}).join("")+'</div>':"";
   var nc=(d.comments||[]).length;
-  return '<div class="qr" data-id="'+id+'"><div class="qrow">'+chips+
-    (canUpload()?'<button class="qc add" data-act="qpick" data-id="'+id+'" aria-label="'+(open?"סגירה":"הוספת אימוג׳י")+'">'+(open?'×':'☺ +')+'</button>':'')+
-    '<button class="qc" data-act="open" data-focus="c" data-id="'+id+'" aria-label="תגובות">💬'+(nc?'<small>'+nc+'</small>':'')+'</button></div>'+picker+'</div>';
+  return '<div class="qr" data-id="'+id+'">'+(picker||(chips?'<div class="qrow">'+chips+'</div>':""))+
+    '<div class="qra">'+(canUpload()?'<button class="qc add" data-act="qpick" data-id="'+id+'" aria-label="'+(open?"סגירה":"הוספת אימוג׳י")+'">'+(open?'×':'☺+')+'</button>':'')+
+    '<button class="qc" data-act="open" data-focus="c" data-id="'+id+'" aria-label="תגובות">💬'+(nc?'<small>'+nc+'</small>':'')+'</button></div></div>';
 }
 function refreshQr(d){
   var el=document.querySelector('.qr[data-id="'+d.id+'"]');
@@ -349,10 +362,10 @@ function slotHTML(date,uid){
       return '<button class="slot empty add" data-act="add" data-date="'+date+'"><span class="plus" aria-hidden="true">+</span><span>להוסיף ציור</span></button>';
     return '<div class="slot empty">'+(date===t?"עוד לא העלו":"לא צויר")+'</div>';
   }
-  return '<div class="tile"><button class="slot" data-act="open" data-id="'+esc(d.id)+'" aria-label="'+esc("ציור של "+nameOf(uid)+", "+fmtShort(date))+'">'+
+  return '<div class="tile"><div class="slot"><button class="slot-img" data-act="open" data-id="'+esc(d.id)+'" aria-label="'+esc("ציור של "+nameOf(uid)+", "+fmtShort(date))+'">'+
     imgTag(d,"ציור של "+nameOf(uid))+
     '<span class="who">'+marker(uid,12)+'<b>'+esc(nameOf(uid))+'</b></span><span class="dayn">יום '+dayNum(uid,date)+'</span></button>'+
-    qrHTML(d)+'</div>';
+    qrHTML(d)+'</div></div>';
 }
 
 function daysHTML(){
@@ -363,8 +376,8 @@ function daysHTML(){
   var t=ymd(new Date());
   return '<section class="feed">'+dates.map(function(date){
     var ps=persons.filter(function(u){return startOf(u)<=date});
-    var mn=(S.uid&&startOf(S.uid)<=date)?'יום '+dayNum(S.uid,date)+' שלך':'';
-    return '<article class="day"><div class="day-head"><h3>'+(date===t?'היום':esc(fmtLong(date)))+'</h3><span class="dn">'+(date===t?vis.filter(function(d){return d.date===date}).length+' ציורים':mn)+'</span></div>'+
+    var pr=promptShown(date);
+    return '<article class="day"><div class="day-head"><h3>'+(date===t?'היום':esc(fmtLong(date)))+'</h3>'+(pr?'<span class="dp">· '+esc(pr)+'</span>':'')+'</div>'+
       '<div class="slots" style="--n:'+Math.min(ps.length,3)+'">'+ps.map(function(u){return slotHTML(date,u)}).join("")+'</div></article>';
   }).join("")+'</section>';
 }
@@ -436,10 +449,10 @@ function renderLb(){
   }
   $("#lb-root").innerHTML='<div class="lb" data-act="lb-bg" role="dialog" aria-modal="true" aria-label="ציור"><div class="lb-box">'+
     '<div class="lb-top"><button class="icon lb-close" data-act="lb-close" aria-label="סגירה">×</button><span class="pos">'+(i+1)+' / '+list.length+'</span></div>'+
-    '<div class="lb-stage"><button class="nav" data-act="prev" aria-label="הקודם"'+(i===0?" disabled":"")+'>›</button>'+
-    imgTag(d,"ציור של "+nameOf(d.uid),true)+
-    '<button class="nav" data-act="next" aria-label="הבא"'+(i===list.length-1?" disabled":"")+'>‹</button></div>'+
-    '<div class="lb-info"><div class="lb-meta"><span class="pill">'+marker(d.uid,14)+esc(nameOf(d.uid))+'</span><span class="lb-date">'+esc(fmtLong(d.date))+' · יום '+n+'</span></div>'+
+    '<div class="lb-stage" id="lb-stage">'+imgTag(d,"ציור של "+nameOf(d.uid),true)+'</div>'+
+    '<div class="lb-hint">החליקו הצידה למעבר בין ציורים</div>'+
+    '<div class="lb-info"><div class="lb-meta"><span class="pill">'+marker(d.uid,14)+esc(nameOf(d.uid))+'</span>'+(promptShown(d.date)?'<span class="lb-prompt">'+esc(promptShown(d.date))+'</span>':'')+'</div>'+
+    '<div class="lb-date">'+esc(fmtLong(d.date))+' · יום '+n+'</div>'+
     '<p class="lb-note'+(d.note?"":" none")+'">'+(d.note?esc(d.note):"אין הערה")+'</p>'+
     '<div class="reacts">'+react+'</div>'+
     (cms?'<div class="cms">'+cms+'</div>':'')+form+
@@ -693,7 +706,7 @@ async function saveItems(){
     var uploaded=[];
     try{
       var bmp=await decode(it.file);
-      var full=await toJpeg(bmp,1800,0.86);
+      var full=await toJpeg(bmp,1400,0.8);
       var thumb=await toJpeg(bmp,520,0.8);
       if(bmp.close)try{bmp.close()}catch(e){}
       if(!full||!thumb)throw new Error("decode");
@@ -726,6 +739,278 @@ async function saveItems(){
   toast(doneN>1?"הציורים נשמרו":"הציור נשמר");
   window.scrollTo(0,0);
 }
+
+/* ---------- chooser + scan ---------- */
+var ICO={
+  scan:'<svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="#1d2230" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="7" width="14" height="18" rx="2.5" fill="#fff"/><path d="M12.5 13h7M12.5 17h4.5"/><path d="M4 11V6.5A2.5 2.5 0 0 1 6.5 4H11M21 4h4.5A2.5 2.5 0 0 1 28 6.5V11M28 21v4.5a2.5 2.5 0 0 1-2.5 2.5H21M11 28H6.5A2.5 2.5 0 0 1 4 25.5V21" stroke="#2aa1f0" stroke-width="3"/></svg>',
+  cam:'<svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="#1d2230" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11.5A2.5 2.5 0 0 1 7.5 9H11l1.6-2.6A1.5 1.5 0 0 1 13.9 6h4.2a1.5 1.5 0 0 1 1.3.4L21 9h3.5a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 24.5 25h-17A2.5 2.5 0 0 1 5 22.5z" fill="#fff"/><circle cx="16" cy="16.5" r="4.6" fill="#f7b928"/><circle cx="23" cy="12.5" r="1" fill="#f0443c" stroke="none"/></svg>',
+  gal:'<svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="#1d2230" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="6" width="22" height="20" rx="3" fill="#fff"/><circle cx="21" cy="12.5" r="2.6" fill="#f7b928" stroke="none"/><path d="M5.8 22.5 12.5 14l5 6.2 3-3.2L26.2 23.5" fill="#35b872"/></svg>'
+};
+function chooserRoot(){
+  var r=document.getElementById("chooser-root");
+  if(!r){r=document.createElement("div");r.id="chooser-root";document.body.appendChild(r)}
+  return r;
+}
+function chOpt(act,ico,t,sub,main){
+  return '<button class="chopt'+(main?' main':'')+'" data-act="'+act+'"><span class="chic">'+ico+'</span><span class="cht"><b>'+t+'</b><small>'+sub+'</small></span>'+(main?'<span class="chtag">מומלץ</span>':'')+'</button>';
+}
+function openChooser(){
+  chooserRoot().innerHTML='<div class="sheet ch" data-act="ch-bg"><div class="sheet-box" role="dialog" aria-modal="true" aria-label="ציור חדש">'+
+    '<div class="sheet-head"><h2>ציור חדש</h2><button class="icon" data-act="ch-close" aria-label="סגירה">×</button></div>'+
+    chOpt("ch-scan",ICO.scan,"סריקת הציור","צלמו את הדף, והוא יתיישר ויתחדד",true)+
+    chOpt("ch-cam",ICO.cam,"צילום תמונה","צילום רגיל, בלי עיבוד")+
+    chOpt("ch-gal",ICO.gal,"בחירה מהגלריה","תמונות או סריקות שכבר יש לכם")+'</div></div>';
+}
+function closeChooser(keepPref){
+  chooserRoot().innerHTML="";
+  if(!keepPref)S.prefDate=null;
+}
+
+var SC=null;
+function scanRoot(){
+  var r=document.getElementById("scan-root");
+  if(!r){r=document.createElement("div");r.id="scan-root";document.body.appendChild(r)}
+  return r;
+}
+function closeScan(){
+  SC=null;scanRoot().innerHTML="";
+  document.body.style.overflow=(S.lb||S.sheet)?"hidden":"";
+  $("#fab").hidden=!(S.loaded&&canUpload())||S.sheet||!!S.lb;
+}
+function otsu(L,n){
+  var h=new Array(256).fill(0),i;
+  for(i=0;i<n;i++)h[Math.max(0,Math.min(255,Math.round(L[i])))]++;
+  var sum=0;for(i=0;i<256;i++)sum+=i*h[i];
+  var wB=0,sB=0,best=-1,T=128;
+  for(i=0;i<256;i++){
+    wB+=h[i];if(!wB)continue;
+    var wF=n-wB;if(!wF)break;
+    sB+=i*h[i];
+    var mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);
+    if(v>best){best=v;T=i}
+  }
+  return T;
+}
+function autoQuad(c){
+  var W=c.width,H=c.height;
+  var def=[[W*.06,H*.06],[W*.94,H*.06],[W*.94,H*.94],[W*.06,H*.94]];
+  try{
+    var gw=120,gh=Math.max(8,Math.round(120*H/W));
+    var t=document.createElement("canvas");t.width=gw;t.height=gh;
+    var x=t.getContext("2d");x.drawImage(c,0,0,gw,gh);
+    var d=x.getImageData(0,0,gw,gh).data,n=gw*gh,L=new Float32Array(n),i;
+    for(i=0;i<n;i++)L[i]=.299*d[4*i]+.587*d[4*i+1]+.114*d[4*i+2];
+    var T=otsu(L,n),m=new Uint8Array(n);
+    for(i=0;i<n;i++)m[i]=L[i]>T?1:0;
+    var seen=new Uint8Array(n),best=null;
+    for(i=0;i<n;i++){
+      if(!m[i]||seen[i])continue;
+      var st=[i],cnt=0,mn=[1e9,1e9,-1e9,-1e9],pts={tl:null,br:null,tr:null,bl:null};
+      seen[i]=1;
+      var sTL=1e9,sBR=-1e9,sTR=-1e9,sBL=1e9;
+      while(st.length){
+        var p=st.pop(),px=p%gw,py=(p-px)/gw;cnt++;
+        var s1=px+py,s2=px-py;
+        if(s1<sTL){sTL=s1;pts.tl=[px,py]}
+        if(s1>sBR){sBR=s1;pts.br=[px,py]}
+        if(s2>sTR){sTR=s2;pts.tr=[px,py]}
+        if(s2<sBL){sBL=s2;pts.bl=[px,py]}
+        if(px>0&&m[p-1]&&!seen[p-1]){seen[p-1]=1;st.push(p-1)}
+        if(px<gw-1&&m[p+1]&&!seen[p+1]){seen[p+1]=1;st.push(p+1)}
+        if(py>0&&m[p-gw]&&!seen[p-gw]){seen[p-gw]=1;st.push(p-gw)}
+        if(py<gh-1&&m[p+gw]&&!seen[p+gw]){seen[p+gw]=1;st.push(p+gw)}
+      }
+      if(!best||cnt>best.cnt)best={cnt:cnt,pts:pts};
+    }
+    if(!best||best.cnt<.2*n||best.cnt>.97*n)return def;
+    var f=function(p){return [(p[0]+.5)*W/gw,(p[1]+.5)*H/gh]};
+    var q=[f(best.pts.tl),f(best.pts.tr),f(best.pts.br),f(best.pts.bl)];
+    var a=0,k;
+    for(k=0;k<4;k++){var u=q[k],v=q[(k+1)%4];a+=u[0]*v[1]-v[0]*u[1]}
+    if(Math.abs(a)/2<.15*W*H)return def;
+    return q;
+  }catch(e){return def}
+}
+function warpQuad(src,q,maxSide){
+  var SW=src.width,SH=src.height;
+  var sd=src.getContext("2d").getImageData(0,0,SW,SH).data;
+  var dist=function(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1])};
+  var w=(dist(q[0],q[1])+dist(q[3],q[2]))/2,h=(dist(q[0],q[3])+dist(q[1],q[2]))/2;
+  var k=maxSide/Math.max(w,h);
+  var ow=Math.max(8,Math.round(w*k)),oh=Math.max(8,Math.round(h*k));
+  var x0=q[0][0],y0=q[0][1],x1=q[1][0],y1=q[1][1],x2=q[2][0],y2=q[2][1],x3=q[3][0],y3=q[3][1];
+  var dx1=x1-x2,dx2=x3-x2,dx3=x0-x1+x2-x3,dy1=y1-y2,dy2=y3-y2,dy3=y0-y1+y2-y3;
+  var g=0,hh=0,a,b,d,e;
+  var den=dx1*dy2-dy1*dx2;
+  if(Math.abs(dx3)>1e-9||Math.abs(dy3)>1e-9){g=(dx3*dy2-dy3*dx2)/den;hh=(dx1*dy3-dy1*dx3)/den}
+  a=x1-x0+g*x1;b=x3-x0+hh*x3;d=y1-y0+g*y1;e=y3-y0+hh*y3;
+  var out=document.createElement("canvas");out.width=ow;out.height=oh;
+  var octx=out.getContext("2d"),od=octx.createImageData(ow,oh),o=od.data;
+  var j,i,idx=0;
+  for(j=0;j<oh;j++){
+    var t=(j+.5)/oh;
+    for(i=0;i<ow;i++){
+      var s=(i+.5)/ow,dn=g*s+hh*t+1;
+      var X=(a*s+b*t+x0)/dn-.5,Y=(d*s+e*t+y0)/dn-.5;
+      if(X<0)X=0;else if(X>SW-1.001)X=SW-1.001;
+      if(Y<0)Y=0;else if(Y>SH-1.001)Y=SH-1.001;
+      var xi=X|0,yi=Y|0,fx=X-xi,fy=Y-yi,p00=(yi*SW+xi)*4,p10=p00+4,p01=p00+SW*4,p11=p01+4;
+      var w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy;
+      o[idx]=sd[p00]*w00+sd[p10]*w10+sd[p01]*w01+sd[p11]*w11;
+      o[idx+1]=sd[p00+1]*w00+sd[p10+1]*w10+sd[p01+1]*w01+sd[p11+1]*w11;
+      o[idx+2]=sd[p00+2]*w00+sd[p10+2]*w10+sd[p01+2]*w01+sd[p11+2]*w11;
+      o[idx+3]=255;idx+=4;
+    }
+  }
+  octx.putImageData(od,0,0);
+  return out;
+}
+function maxFilt(L,w,h,r){
+  var tmp=new Float32Array(w*h),out=new Float32Array(w*h),x,y,k,m;
+  for(y=0;y<h;y++)for(x=0;x<w;x++){m=0;for(k=-r;k<=r;k++){var xx=x+k;if(xx<0||xx>=w)continue;var v=L[y*w+xx];if(v>m)m=v}tmp[y*w+x]=m}
+  for(y=0;y<h;y++)for(x=0;x<w;x++){m=0;for(k=-r;k<=r;k++){var yy=y+k;if(yy<0||yy>=h)continue;var v2=tmp[yy*w+x];if(v2>m)m=v2}out[y*w+x]=m}
+  return out;
+}
+function boxBlur(L,w,h,r){
+  var tmp=new Float32Array(w*h),out=new Float32Array(w*h),x,y,k;
+  for(y=0;y<h;y++)for(x=0;x<w;x++){var s=0,c=0;for(k=-r;k<=r;k++){var xx=x+k;if(xx<0||xx>=w)continue;s+=L[y*w+xx];c++}tmp[y*w+x]=s/c}
+  for(y=0;y<h;y++)for(x=0;x<w;x++){var s2=0,c2=0;for(k=-r;k<=r;k++){var yy=y+k;if(yy<0||yy>=h)continue;s2+=tmp[yy*w+x];c2++}out[y*w+x]=s2/c2}
+  return out;
+}
+function enhance(c,mode){
+  var w=c.width,h=c.height;
+  var gw=96,gh=Math.max(8,Math.round(96*h/w));
+  var t=document.createElement("canvas");t.width=gw;t.height=gh;
+  var tx=t.getContext("2d");tx.drawImage(c,0,0,gw,gh);
+  var td=tx.getImageData(0,0,gw,gh).data,L=new Float32Array(gw*gh),i;
+  for(i=0;i<gw*gh;i++)L[i]=.299*td[4*i]+.587*td[4*i+1]+.114*td[4*i+2];
+  var M=boxBlur(boxBlur(maxFilt(L,gw,gh,7),gw,gh,4),gw,gh,4);
+  var G=new Float32Array(gw*gh);
+  for(i=0;i<gw*gh;i++)G[i]=Math.max(.85,Math.min(2.4,247/Math.max(M[i],100)));
+  var id=c.getContext("2d").getImageData(0,0,w,h),p=id.data;
+  var x,y,idx=0;
+  for(y=0;y<h;y++){
+    var gy=(y+.5)/h*gh-.5;if(gy<0)gy=0;if(gy>gh-1.001)gy=gh-1.001;
+    var yi=gy|0,fy=gy-yi;
+    for(x=0;x<w;x++){
+      var gx=(x+.5)/w*gw-.5;if(gx<0)gx=0;if(gx>gw-1.001)gx=gw-1.001;
+      var xi=gx|0,fx=gx-xi,b0=yi*gw+xi;
+      var gain=G[b0]*(1-fx)*(1-fy)+G[b0+1]*fx*(1-fy)+G[b0+gw]*(1-fx)*fy+G[b0+gw+1]*fx*fy;
+      var r=p[idx]*gain,g=p[idx+1]*gain,b=p[idx+2]*gain;
+      if(mode==="clean"){
+        var l=(.299*r+.587*g+.114*b-110)/130;
+        l=l<0?0:l>1?1:l;l=Math.pow(l,1.7)*255;
+        p[idx]=p[idx+1]=p[idx+2]=l;
+      }else{
+        r=(r-25)*1.1333;g=(g-25)*1.1333;b=(b-25)*1.1333;
+        p[idx]=r<0?0:r>255?255:r;p[idx+1]=g<0?0:g>255?255:g;p[idx+2]=b<0?0:b>255?255:b;
+      }
+      idx+=4;
+    }
+  }
+  var out=document.createElement("canvas");out.width=w;out.height=h;
+  out.getContext("2d").putImageData(id,0,0);
+  return out;
+}
+async function startScan(file){
+  var bmp;
+  try{bmp=await decode(file)}catch(e){toast("לא הצלחנו לקרוא את התמונה");return}
+  var W0=bmp.width||bmp.naturalWidth,H0=bmp.height||bmp.naturalHeight;
+  var sc=Math.min(1,2400/Math.max(W0,H0));
+  var wc=document.createElement("canvas");wc.width=Math.round(W0*sc);wc.height=Math.round(H0*sc);
+  var cx=wc.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,wc.width,wc.height);cx.drawImage(bmp,0,0,wc.width,wc.height);
+  if(bmp.close)try{bmp.close()}catch(e){}
+  var ps=Math.min(1,900/Math.max(wc.width,wc.height));
+  var pv=document.createElement("canvas");pv.width=Math.round(wc.width*ps);pv.height=Math.round(wc.height*ps);
+  pv.getContext("2d").drawImage(wc,0,0,pv.width,pv.height);
+  var q=autoQuad(wc).map(function(p){return [p[0]*ps,p[1]*ps]});
+  SC={file:file,work:wc,pv:pv,pvUrl:pv.toDataURL("image/jpeg",.82),q:q,drag:null,phase:"corners",mode:"natural",res:{},busy:false};
+  document.body.style.overflow="hidden";$("#fab").hidden=true;
+  renderScan();
+}
+function scanTop(title){
+  return '<div class="sc-top"><span class="sticker">'+title+'</span><button class="icon" data-act="sc-cancel" aria-label="סגירה">×</button></div>';
+}
+function handlesSvg(){
+  var pw=SC.pv.width,ph=SC.pv.height,r=Math.max(pw,ph)*.028;
+  var poly='<polygon id="sc-poly" points="'+SC.q.map(function(p){return p[0]+","+p[1]}).join(" ")+'" fill="rgba(42,161,240,.12)" stroke="#2aa1f0" stroke-width="'+(r*.2)+'" stroke-dasharray="'+(r*.7)+' '+(r*.5)+'"/>';
+  var hs=SC.q.map(function(p,i){return '<g data-h="'+i+'"><circle class="hh" cx="'+p[0]+'" cy="'+p[1]+'" r="'+(r*2.2)+'" fill="transparent"/><circle class="hv" cx="'+p[0]+'" cy="'+p[1]+'" r="'+r+'" fill="#2aa1f0" stroke="#fff" stroke-width="'+(r*.28)+'"/></g>'}).join("");
+  return '<svg id="sc-svg" viewBox="0 0 '+pw+' '+ph+'">'+poly+hs+'</svg>';
+}
+function updateHandles(){
+  var poly=$("#sc-poly");if(!poly)return;
+  poly.setAttribute("points",SC.q.map(function(p){return p[0]+","+p[1]}).join(" "));
+  Array.prototype.forEach.call(document.querySelectorAll("#sc-svg [data-h]"),function(g){
+    var p=SC.q[Number(g.getAttribute("data-h"))];
+    Array.prototype.forEach.call(g.children,function(c){c.setAttribute("cx",p[0]);c.setAttribute("cy",p[1])});
+  });
+}
+function scanModeUrl(m){
+  if(m==="orig")return SC.pvUrl;
+  if(!SC.res[m+"Url"])SC.res[m+"Url"]=SC.res[m].toDataURL("image/jpeg",.85);
+  return SC.res[m+"Url"];
+}
+function renderScan(){
+  if(!SC)return;
+  var root=scanRoot(),h;
+  if(SC.phase==="corners"){
+    h='<div class="scanv">'+scanTop("התאמת הפינות")+
+      '<div class="sc-stage"><div class="sc-frame"><div class="sc-in"><img src="'+SC.pvUrl+'" alt="התמונה שצולמה" draggable="false">'+handlesSvg()+'</div></div></div>'+
+      '<div class="sc-ctl"><div class="sc-hint">גררו את הנקודות כך שיסמנו את פינות הדף</div>'+
+      '<div class="sc-row"><button class="btn" data-act="sc-cancel">ביטול</button><button class="btn dark" data-act="sc-go">סריקה</button></div></div></div>';
+  }else{
+    var tabs=[["orig","המקור"],["natural","טבעי"],["clean","נקי"]].map(function(t){return '<button class="sc-tab" data-act="sc-mode" data-m="'+t[0]+'" aria-pressed="'+(SC.mode===t[0])+'">'+t[1]+'</button>'}).join("");
+    h='<div class="scanv">'+scanTop("סריקה")+
+      '<div class="sc-stage"><div class="sc-frame"><div class="sc-in"><img src="'+scanModeUrl(SC.mode)+'" alt="תוצאת הסריקה" draggable="false"></div></div></div>'+
+      '<div class="sc-ctl"><div class="sc-tabs">'+tabs+'</div><div class="sc-hint">בכל מצב אפשר לחזור לתמונה המקורית</div>'+
+      '<div class="sc-row"><button class="btn" data-act="sc-retake">צילום מחדש</button><button class="btn dark" data-act="sc-use">שימוש בסריקה</button></div></div></div>';
+  }
+  if(SC.busy)h+='<div class="sc-busy">מעבד את הסריקה…</div>';
+  root.innerHTML=h;
+}
+function scanGo(){
+  if(!SC||SC.busy)return;
+  SC.busy=true;renderScan();
+  setTimeout(function(){
+    try{
+      var k=SC.work.width/SC.pv.width;
+      var q=SC.q.map(function(p){return [p[0]*k,p[1]*k]});
+      var warped=warpQuad(SC.work,q,1600);
+      SC.res={natural:enhance(warped,"natural"),clean:enhance(warped,"clean")};
+      SC.phase="result";SC.mode="natural";
+    }catch(e){
+      toast("הסריקה לא הצליחה. אפשר לשלוח את התמונה כמו שהיא.");
+      SC.phase="result";SC.mode="orig";SC.res={};
+    }
+    SC.busy=false;renderScan();
+  },40);
+}
+function scanUse(){
+  if(!SC||SC.busy)return;
+  var m=SC.mode,file=SC.file;
+  if(m==="orig"||!SC.res[m]){closeScan();openSheetWith([file]);return}
+  var cv=SC.res[m];
+  cv.toBlob(function(b){
+    if(!b){toast("לא הצלחנו לשמור את הסריקה");return}
+    var f=new File([b],"scan.jpg",{type:"image/jpeg",lastModified:Date.now()});
+    closeScan();openSheetWith([f]);
+  },"image/jpeg",.92);
+}
+document.addEventListener("pointerdown",function(e){
+  var g=e.target.closest&&e.target.closest("#sc-svg [data-h]");
+  if(g&&SC&&SC.phase==="corners"){SC.drag=Number(g.getAttribute("data-h"));e.preventDefault()}
+});
+document.addEventListener("pointermove",function(e){
+  if(!SC||SC.drag==null)return;
+  var svg=$("#sc-svg");if(!svg)return;
+  var r=svg.getBoundingClientRect();
+  var x=(e.clientX-r.left)/r.width*SC.pv.width,y=(e.clientY-r.top)/r.height*SC.pv.height;
+  x=Math.max(0,Math.min(SC.pv.width,x));y=Math.max(0,Math.min(SC.pv.height,y));
+  SC.q[SC.drag]=[x,y];updateHandles();
+});
+function endDrag(){if(SC)SC.drag=null}
+document.addEventListener("pointerup",endDrag);
+document.addEventListener("pointercancel",endDrag);
 
 /* ---------- start date ---------- */
 function startRoot(){
@@ -837,6 +1122,17 @@ document.addEventListener("input",function(e){
   if(k==="date"){var w=$("#w"+i);if(w)w.textContent=warnText(it)}
 });
 
+var swipe=null;
+document.addEventListener("pointerdown",function(e){
+  var st=e.target.closest&&e.target.closest("#lb-stage");
+  swipe=st?{x:e.clientX,y:e.clientY}:null;
+});
+document.addEventListener("pointerup",function(e){
+  if(!swipe||!S.lb)return;
+  var dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;swipe=null;
+  if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)lbStep(dx<0?1:-1);
+});
+document.addEventListener("pointercancel",function(){swipe=null});
 document.addEventListener("click",function(e){
   var pk=e.target.closest&&e.target.closest("[data-act='pk-shape'],[data-act='pk-color']");
   if(pk){
@@ -847,8 +1143,9 @@ document.addEventListener("click",function(e){
   var el=e.target.closest("[data-act]");
   if(!el)return;
   var a=el.getAttribute("data-act");
-  if(a==="lb-bg"||a==="sheet-bg"||a==="start-bg"){
+  if(a==="lb-bg"||a==="sheet-bg"||a==="start-bg"||a==="ch-bg"){
     if(e.target!==el)return;
+    if(a==="ch-bg"){closeChooser();return}
     if(a==="lb-bg")closeLb();else if(a==="start-bg")closeStart();else if(!U.busy)closeSheet();
     return;
   }
@@ -858,16 +1155,26 @@ document.addEventListener("click",function(e){
     case "logout":if(S.sb)S.sb.auth.signOut();break;
     case "tab":S.tab=el.getAttribute("data-t");render();break;
     case "filter":S.filter=el.getAttribute("data-u");render();break;
-    case "gal-open":S.gal=true;window.scrollTo(0,0);render();break;
-    case "gal-close":S.gal=false;window.scrollTo(0,0);render();break;
+    case "gal-user":S.gal=true;S.galUid=el.getAttribute("data-uid");window.scrollTo(0,0);render();break;
+    case "gal-open":S.gal=true;S.galUid=S.uid;window.scrollTo(0,0);render();break;
+    case "gal-close":S.gal=false;S.galUid=null;window.scrollTo(0,0);render();break;
     case "open":S.focusC=el.getAttribute("data-focus")==="c";openLb(el.getAttribute("data-id"));break;
     case "openday":
       var date=el.getAttribute("data-date");
       var f=lbList().filter(function(d){return d.date===date})[0]||S.drawings.filter(function(d){return d.date===date})[0];
       if(f){if(S.filter!=="all"&&f.uid!==S.filter){S.filter="all"}openLb(f.id)}
       break;
-    case "add":S.prefDate=el.getAttribute("data-date");$("#file-input").click();break;
-    case "pick":$("#file-input").click();break;
+    case "add":S.prefDate=el.getAttribute("data-date");openChooser();break;
+    case "pick":openChooser();break;
+    case "ch-scan":closeChooser(true);$("#scan-input").click();break;
+    case "ch-cam":closeChooser(true);$("#cam-input").click();break;
+    case "ch-gal":closeChooser(true);$("#file-input").click();break;
+    case "ch-close":closeChooser();break;
+    case "sc-cancel":closeScan();break;
+    case "sc-go":scanGo();break;
+    case "sc-mode":if(SC){SC.mode=el.getAttribute("data-m");renderScan()}break;
+    case "sc-retake":closeScan();$("#scan-input").click();break;
+    case "sc-use":scanUse();break;
     case "month":
       var m=S.month.m+Number(el.getAttribute("data-d")),y=S.month.y;
       if(m<0){m=11;y--}else if(m>11){m=0;y++}
@@ -907,8 +1214,20 @@ $("#file-input").addEventListener("change",function(e){
   e.target.value="";
 });
 
+$("#cam-input").addEventListener("change",function(e){
+  var files=e.target.files;
+  if(files&&files.length)openSheetWith(files);
+  e.target.value="";
+});
+$("#scan-input").addEventListener("change",function(e){
+  var f=e.target.files&&e.target.files[0];
+  e.target.value="";
+  if(f)startScan(f);
+});
 document.addEventListener("keydown",function(e){
   if(e.key==="Escape"){
+    if(document.getElementById("chooser-root")&&document.getElementById("chooser-root").innerHTML){closeChooser();return}
+    if(SC&&!SC.busy){closeScan();return}
     if(S.startModal){closeStart();return}
     if(S.sheet&&!U.busy){closeSheet();return}
     if(S.lb){if(S.editing){S.editing=false;renderLb()}else closeLb()}
