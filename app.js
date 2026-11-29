@@ -1138,12 +1138,14 @@ function openStart(first){
   var lk=S.looks[S.uid]||{};
   S.setShape=lk.k||rndPick(SHAPES);
   S.setColor=lk.c||rndPick(PALETTE);
+  if(first!==true)setTimeout(pnLoad,0);
   startRoot().innerHTML='<div class="sheet" data-act="start-bg"><div class="sheet-box" role="dialog" aria-modal="true" aria-label="ההגדרות שלי">'+
     '<div class="sheet-head"><h2>'+(first===true?"בחרו צורה וצבע":"ההגדרות שלי")+'</h2><button class="icon" data-act="start-close" aria-label="סגירה">×</button></div>'+
     '<p class="hint">הצורה והצבע שלך מסמנים אותך בכל מקום באפליקציה, והם לא ישתנו כשמצטרפים אחרים.</p>'+
     pickerHTML(S.setShape,S.setColor,"set")+
     '<div><label for="start-in" class="lb-date">תאריך הציור הראשון</label><input id="start-in" class="note-in" type="date" max="'+t+'" value="'+esc(startOf(S.uid))+'"></div>'+
-    '<p class="msg" id="start-msg" role="alert"></p>'+(first===true?'':'<button type="button" class="linkbtn out" data-act="logout">התנתקות</button>')+
+    (first===true?'':pnHTML())+
+    '<p class="msg" id="start-msg" role="alert"></p>'+(first===true?'':'<button type="button" class="btn logout" data-act="logout">התנתקות '+PNI.out+'</button>')+
     '<div class="sheet-foot"><button class="btn" data-act="start-close">ביטול</button><button class="btn primary" data-act="start-save">שמירה</button></div></div></div>';
 }
 function closeStart(){
@@ -1157,8 +1159,10 @@ async function saveStart(){
   try{
     await run(function(){return S.sb.from("profiles").update({start_date:v,shape:S.setShape,color:S.setColor}).eq("id",S.uid)});
     S.starts[S.uid]=v;S.looks[S.uid]={k:S.setShape,c:S.setColor};
+    var pnErr=false;
+    try{await pnSave()}catch(e){pnErr=true}
     closeStart();render();
-    toast("נשמר");
+    toast(pnErr?"נשמר, אבל ההתראות לא נשמרו":"נשמר");
   }catch(e){msg.textContent="לא הצלחנו לשמור. ודאו שהרצתם את העדכון ב-Supabase ונסו שוב."}
 }
 function pkRefresh(g){
@@ -1166,6 +1170,108 @@ function pkRefresh(g){
   var el=document.getElementById("pk-"+g);if(!el)return;
   var tmp=document.createElement("div");tmp.innerHTML=pickerHTML(kind,color,g);
   el.parentNode.replaceChild(tmp.firstChild,el);
+}
+
+/* ---------- push notifications ---------- */
+var VAPID_KEY=null;
+var PNI={out:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#c9342b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10M15 8l4 4-4 4M19 12H9"/></svg>'};
+S.pn={loaded:false,err:false,enabled:false,reminders:[],activity:true,sub:null,hadRow:false,msg:""};
+function pnSupport(){
+  var ok=("serviceWorker" in navigator)&&("PushManager" in window)&&("Notification" in window);
+  if(ok)return "ok";
+  var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  return ios?"ios":"none";
+}
+function mm2s(m){var h=Math.floor(m/60),n=m%60;return (h<10?"0":"")+h+":"+(n<10?"0":"")+n}
+function s2mm(v){var p=String(v||"").split(":");var h=Number(p[0]),n=Number(p[1]);return (isNaN(h)||isNaN(n))?null:h*60+n}
+function b64u(s){var p="=".repeat((4-s.length%4)%4),b=(s+p).replace(/-/g,"+").replace(/_/g,"/"),r=atob(b),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o}
+async function pnLoad(){
+  S.pn.loaded=false;S.pn.err=false;S.pn.msg="";
+  try{
+    var r=await S.sb.from("push_prefs").select("*").eq("user_id",S.uid).maybeSingle();
+    if(r.error)throw r.error;
+    var row=r.data;
+    S.pn.hadRow=!!row;
+    if(row){S.pn.enabled=!!row.enabled;S.pn.reminders=(row.reminders||[]).slice(0,2);S.pn.activity=row.activity!==false;S.pn.sub=row.subscription||null}
+    else{S.pn.enabled=false;S.pn.reminders=[];S.pn.activity=true;S.pn.sub=null}
+    if(S.pn.enabled&&pnSupport()==="ok"){
+      try{
+        if(Notification.permission!=="granted"){S.pn.enabled=false}
+        else{var reg=await navigator.serviceWorker.ready;var cur=await reg.pushManager.getSubscription();if(cur)S.pn.sub=cur.toJSON();else S.pn.enabled=false}
+      }catch(e){}
+    }
+    S.pn.loaded=true;
+  }catch(e){S.pn.err=true;S.pn.loaded=true}
+  pnRefresh();
+}
+function tgHTML(on,act,label,dis){return '<button type="button" role="switch" class="tg'+(on?' on':'')+'" aria-checked="'+on+'" aria-label="'+label+'" data-act="'+act+'"'+(dis?' disabled':'')+'></button>'}
+function pnHTML(){
+  var sup=pnSupport(),p=S.pn,h='<div class="pn" id="pn-box"><div class="pn-h"><span>התראות לטלפון</span>'+tgHTML(p.enabled,"pn-toggle","התראות לטלפון",p.err||sup!=="ok")+'</div>'+
+    '<p class="hint">תזכורות לצייר, ועדכונים כשמישהו מגיב על הציורים שלך.</p>';
+  if(p.err){h+='<div class="pn-note">ההתראות עוד לא הופעלו בשרת. אחרי שמריצים את העדכון ב-Supabase הן יעבדו.</div>'}
+  else if(sup==="ios"){h+='<div class="pn-note"><b>רוצה התראות באייפון?</b> צריך להוסיף את האפליקציה למסך הבית: בספארי, כפתור השיתוף ← ״הוסף למסך הבית״, ולפתוח משם. נדרש iOS 16.4 ומעלה.</div>'}
+  else if(sup==="none"){h+='<div class="pn-note">הדפדפן הזה לא תומך בהתראות.</div>'}
+  else if(p.enabled){
+    h+='<div class="pn-sub">התזכורות שלי</div>';
+    p.reminders.forEach(function(m,i){
+      h+='<div class="pn-rem"><b>תזכורת '+(i+1)+'</b><input type="time" class="pn-time" data-i="'+i+'" value="'+mm2s(m)+'" aria-label="שעת תזכורת '+(i+1)+'"><button type="button" class="pn-rm" data-act="pn-rm" data-i="'+i+'">הסרה</button></div>';
+    });
+    if(p.reminders.length<2)h+='<button type="button" class="pn-add" data-act="pn-add">+ '+(p.reminders.length?'הוספת תזכורת נוספת':'הוספת תזכורת')+'</button>';
+    h+='<div class="pn-note y">כל תזכורת נשלחת בשעה שבחרת, רק אם עוד לא העלית ציור היום.</div>'+
+      '<div class="pn-line"><span>עדכון על כל תגובה ואימוג׳י</span>'+tgHTML(p.activity,"pn-act","עדכון על תגובות")+'</div>'+
+      '<button type="button" class="btn pn-test" data-act="pn-test">שליחת התראת בדיקה</button>';
+  }
+  if(p.msg)h+='<p class="pn-msg" role="status">'+esc(p.msg)+'</p>';
+  return h+'</div>';
+}
+function pnRefresh(){var el=document.getElementById("pn-box");if(!el)return;var t=document.createElement("div");t.innerHTML=pnHTML();el.parentNode.replaceChild(t.firstChild,el)}
+async function pnKey(){
+  if(VAPID_KEY)return VAPID_KEY;
+  var r=await S.sb.functions.invoke("push",{body:{action:"vapid"}});
+  if(r.error||!r.data||!r.data.key)throw new Error("no key");
+  VAPID_KEY=r.data.key;return VAPID_KEY;
+}
+async function pnToggle(){
+  var p=S.pn;
+  if(p.enabled){p.enabled=false;p.msg="";pnRefresh();return}
+  if(pnSupport()!=="ok")return;
+  var perm;
+  try{perm=await Notification.requestPermission()}catch(e){perm="denied"}
+  if(perm!=="granted"){p.msg="ההרשאה לא אושרה. אפשר לאשר בהגדרות האייפון ← התראות ← המחברת.";pnRefresh();return}
+  try{
+    var reg=await navigator.serviceWorker.ready;
+    var sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(await pnKey())});
+    p.sub=sub.toJSON();p.enabled=true;
+    if(!p.reminders.length)p.reminders=[1200];
+    p.msg="";
+  }catch(e){p.msg="לא הצלחנו להפעיל התראות. נסו שוב."}
+  pnRefresh();
+}
+async function pnSave(){
+  var p=S.pn;
+  if(!p.loaded||p.err)return;
+  var tz="Asia/Jerusalem";try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||tz}catch(e){}
+  if(p.enabled&&p.sub){
+    var rem=Array.from(new Set(p.reminders.filter(function(m){return m!=null}))).sort(function(a,b){return a-b}).slice(0,2);
+    var r=await S.sb.from("push_prefs").upsert({user_id:S.uid,subscription:p.sub,enabled:true,reminders:rem,activity:p.activity,tz:tz,updated_at:new Date().toISOString()});
+    if(r&&r.error)throw r.error;
+    p.hadRow=true;
+  }else if(p.hadRow){
+    var r2=await S.sb.from("push_prefs").update({enabled:false,updated_at:new Date().toISOString()}).eq("user_id",S.uid);
+    if(r2&&r2.error)throw r2.error;
+  }
+}
+async function pnTest(){
+  var p=S.pn;
+  p.msg="שולח…";pnRefresh();
+  try{
+    await pnSave();
+    var r=await S.sb.functions.invoke("push",{body:{action:"test"}});
+    if(r.error)throw r.error;
+    p.msg="נשלחה התראת בדיקה. אם לא הגיעה תוך רגע, בדוק שההתראות מאושרות בהגדרות האייפון.";
+  }catch(e){p.msg="לא הצלחנו לשלוח. ודאו שהפונקציה הותקנה ב-Supabase."}
+  pnRefresh();
 }
 
 /* ---------- auth ---------- */
@@ -1308,6 +1414,11 @@ document.addEventListener("click",function(e){
     case "nf-go":var nk=el.getAttribute("data-k");if(nk){var sn=nfLoad()||new Set();nk.split("|").forEach(function(k){sn.add(k)});nfSave(sn)}nfPrevClose();var nid=el.getAttribute("data-id");S.focusC=el.getAttribute("data-c")==="1";nfClose();openLb(nid);break;
     case "start-close":closeStart();break;
     case "start-save":saveStart();break;
+    case "pn-toggle":pnToggle();break;
+    case "pn-act":S.pn.activity=!S.pn.activity;pnRefresh();break;
+    case "pn-add":if(S.pn.reminders.length<2){S.pn.reminders.push(S.pn.reminders.length?1290:1200);pnRefresh()}break;
+    case "pn-rm":S.pn.reminders.splice(Number(el.getAttribute("data-i")),1);pnRefresh();break;
+    case "pn-test":pnTest();break;
     case "lb-close":closeLb();break;
     case "prev":lbStep(-1);break;
     case "next":lbStep(1);break;
@@ -1326,6 +1437,10 @@ document.addEventListener("click",function(e){
   }
 });
 
+document.addEventListener("change",function(e){
+  var t=e.target;
+  if(t&&t.classList&&t.classList.contains("pn-time")){var m=s2mm(t.value);if(m!=null)S.pn.reminders[Number(t.getAttribute("data-i"))]=m}
+});
 $("#file-input").addEventListener("change",function(e){
   var files=e.target.files;
   if(files&&files.length)openSheetWith(files);

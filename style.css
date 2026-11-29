@@ -482,3 +482,24 @@ input,textarea,select{font-size:16px !important}
 .nfp .nfth{width:34px;height:42px}
 .nfp-all{display:block;width:100%;border:0;background:none;font:inherit;font-weight:800;font-size:13px;color:#2aa1f0;padding:7px 0 2px;cursor:pointer}
 .nfempty.small{margin:16px 0}
+
+/* ===== v5: push settings ===== */
+.pn{background:#eef1f8;border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.pn-h{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:15px}
+.pn .hint{margin:0;font-size:12px;color:#6b7385}
+.tg{flex:none;width:46px;height:28px;border-radius:14px;background:#c9d0e2;position:relative;border:0;padding:0;cursor:pointer;transition:background .15s}
+.tg::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:inset-inline-start .15s}
+.tg.on{background:#35b872}.tg.on::after{inset-inline-start:21px}
+.tg:disabled{opacity:.5;cursor:default}
+.pn-sub{font-size:12px;font-weight:800;margin-top:4px}
+.pn-rem{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:8px 10px;box-shadow:0 2px 0 #c9d0e2}
+.pn-rem b{font-size:14px;flex:1}
+.pn-time{background:#eef1f8;border:0;border-radius:10px;padding:6px 10px;font-weight:800;color:#1d2230;min-width:96px;text-align:center}
+.pn-rm{border:0;background:none;color:#e5484d;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:4px}
+.pn-add{border:0;background:none;color:#2aa1f0;font:inherit;font-weight:800;font-size:13px;cursor:pointer;padding:2px 0;text-align:start}
+.pn-note{background:#fff;border-radius:12px;padding:9px 11px;font-size:12.5px;line-height:1.4;color:#3d4458}
+.pn-note.y{background:#fff9d6}
+.pn-line{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:14px;gap:10px}
+.pn-test{border-radius:999px;background:#fff;box-shadow:0 2px 0 #c9d0e2}
+.pn-msg{margin:0;font-size:12.5px;color:#3d4458}
+.btn.logout{display:flex;justify-content:center;align-items:center;gap:8px;color:#c9342b;background:#fff;border-radius:999px;box-shadow:0 2px 0 #c9d0e2;width:100%}
