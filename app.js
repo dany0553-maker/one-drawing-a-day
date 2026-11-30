@@ -624,6 +624,8 @@ async function loadAll(){
     S.starts={};S.looks={};
     (res[2]||[]).forEach(function(p){S.names[p.id]=p.name||"";if(p.start_date)S.starts[p.id]=p.start_date;
       if(p.shape&&p.color&&SHAPES.indexOf(p.shape)>=0&&/^#[0-9a-fA-F]{6}$/.test(p.color))S.looks[p.id]={k:p.shape,c:p.color}});
+    /* people removed from the group (no profile) are hidden everywhere; their drawings stay stored */
+    if((res[2]||[]).length)S.drawings=S.drawings.filter(function(d){return S.names.hasOwnProperty(d.uid)});
     S.loaded=true;S.err="";S.lastLoad=Date.now();
     if(!S.asked&&S.uid&&!hasLook(S.uid)){S.asked=true;setTimeout(function(){openStart(true)},300)}
   }catch(e){
