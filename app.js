@@ -23,7 +23,7 @@ var SHAPES=["tri","circ","dia","half","sq","zig"];
 var BUCKET="drawings";
 var START=/^\d{4}-\d{2}-\d{2}$/.test(CFG.START_DATE||"")?CFG.START_DATE:null;
 
-var S={sb:null,uid:null,view:"boot",
+var S={favs:{},favEdit:null,favMsg:"",sb:null,uid:null,view:"boot",
   authMode:"login",authEmail:"",
   drawings:[],byId:{},names:{},starts:{},looks:{},order:[],first:null,authStart:"",
   loaded:false,err:"",lastLoad:0,
@@ -154,16 +154,47 @@ function render(){
   if(S.lb)renderLb();
 }
 
+function favList(uid,mine){
+  var chosen=(S.favs[uid]||[]).map(function(id){return mine.filter(function(d){return d.uuid===id})[0]}).filter(Boolean).slice(0,3);
+  if(chosen.length)return {list:chosen,auto:false};
+  var top=mine.slice().sort(function(a,b){
+    var x=Object.keys(b.reactions||{}).length-Object.keys(a.reactions||{}).length;
+    return x||(a.date<b.date?1:-1);
+  }).slice(0,3);
+  return {list:top,auto:true};
+}
+function favNoteHTML(gu,own,mine){
+  var fv=favList(gu,mine),ed=own&&S.favEdit;
+  var sel=ed?S.favEdit:null;
+  var show=ed?sel.map(function(id){return mine.filter(function(d){return d.uuid===id})[0]}).filter(Boolean):fv.list;
+  var slots="";
+  for(var i=0;i<3;i++){
+    var d=show[i];
+    slots+=d?('<button type="button" class="ff" data-act="open" data-id="'+esc(d.id)+'" aria-label="'+esc(fmtShort(d.date))+'">'+imgTag(d,fmtShort(d.date))+'<span class="fst">★</span></button>')
+      :'<div class="ff em" aria-hidden="true">'+(ed?"+":"")+'</div>';
+  }
+  var info=streakInfo(gu);
+  var btn=own?(ed?'<button type="button" class="fpill" data-act="fav-save">שמירה</button><button type="button" class="fpill ghost" data-act="fav-cancel">ביטול</button>'
+    :'<button type="button" class="fpill" data-act="fav-edit">עריכה ✎</button>'):"";
+  return '<div class="pnote"><span class="ptape"></span><div class="pn-r"><div><div class="pn-nm">'+marker(gu,18)+'<span>'+esc(own?(S.names[gu]||"אני"):nameOf(gu))+'</span></div>'+
+    '<div class="pn-c">'+(own?"ציירת ":"צייר/ה ")+mine.length+' ציורים</div></div>'+
+    '<div class="pn-st"><b style="color:'+pColor(gu)+'">'+info.cur+'</b><span>'+(info.cur===1?'יום ברצף':'ימים ברצף')+'</span></div></div>'+
+    '<div class="pn-h"><span>★ שלושת האהובים'+(own?' עליי':' עליו/ה')+'</span>'+btn+'</div><div class="ffs">'+slots+'</div>'+
+    (ed?'<div class="fhint">בחר/י עד 3 ציורים מהרשימה למטה. לחיצה נוספת מסירה.</div>':"")+
+    (S.favMsg?'<div class="fhint err">'+esc(S.favMsg)+'</div>':"")+'</div>';
+}
 function galHTML(){
   var gu=S.galUid||S.uid,own=gu===S.uid;
   var mine=S.drawings.filter(function(d){return d.uid===gu}).sort(function(a,b){return a.date<b.date?1:-1});
+  var ed=own&&S.favEdit;
   var cells=mine.map(function(d){
-    return '<button class="gcell" data-act="open" data-id="'+esc(d.id)+'" aria-label="'+esc(fmtShort(d.date))+'">'+imgTag(d,fmtShort(d.date))+
-      '<span class="gd">'+esc(fmtShort(d.date))+'</span><span class="gn">יום '+dayNum(gu,d.date)+'</span></button>';
+    var k=ed?S.favEdit.indexOf(d.uuid):-1;
+    return '<button class="gcell'+(k>=0?' fsel':'')+'" data-act="'+(ed?'fav-pick':'open')+'" data-id="'+esc(d.id)+'" data-u="'+esc(d.uuid)+'" aria-label="'+esc(fmtShort(d.date))+'">'+imgTag(d,fmtShort(d.date))+
+      '<span class="gd">'+esc(fmtShort(d.date))+'</span>'+(k>=0?'<span class="fbadge">'+(k+1)+'</span>':'<span class="gn">יום '+dayNum(gu,d.date)+'</span>')+'</button>';
   }).join("");
   return '<header class="top2"><div class="top-r"><span class="sticker">'+(own?"המחברת שלי":"המחברת של "+esc(nameOf(gu)))+'</span>'+
-    '<p class="sub"><b>'+mine.length+'</b> ציורים</p></div>'+
-    '<button type="button" class="sticker home" data-act="gal-close" aria-label="חזרה לבית"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><path d="M5 16 16 5l11 11M8 14v12h16V14" fill="none" stroke="#1d2230" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>'+
+    '</div>'+
+    '<button type="button" class="sticker home" data-act="gal-close" aria-label="חזרה לבית"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><path d="M5 16 16 5l11 11M8 14v12h16V14" fill="none" stroke="#1d2230" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></header>'+favNoteHTML(gu,own,mine)+(mine.length?'<div class="gall">כל הציורים</div>':'')+
     (mine.length?'<div class="ggrid">'+cells+'</div>':'<div class="note-box">'+(own?"עוד אין ציורים. העלה את הראשון.":"עוד אין ציורים למחברת הזו.")+'</div>');
 }
 function setupHTML(){
@@ -384,13 +415,13 @@ function todayStatusHTML(){
     return '<button type="button" class="tsl" data-act="gal-user" data-uid="'+esc(u)+'">'+marker(u,13)+'<span class="tsn">'+esc(nameOf(u))+'</span>'+
       '<span class="tsk'+(on?' on':'')+'" style="--c:'+pColor(u)+'" aria-label="'+(on?'העלה היום':'עוד לא העלה היום')+'">'+(on?'<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5 6.7 11.5 12.5 4.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>':'')+'</span></button>';
   }).join("");
-  return '<div class="tstat'+(S.order.length>6?' two':'')+'"><h4><span>מי העלה היום</span><small>'+done+'/'+S.order.length+'</small></h4><div class="tsg">'+rows+'</div></div>';
+  return '<div class="tstat'+(S.order.length>4?' two':'')+'"><h4><span>מי העלה היום</span><small>'+done+'/'+S.order.length+'</small></h4><div class="tsg">'+rows+'</div></div>';
 }
 function streaksHTML(){
   if(!S.order.length)return "";
   var arr=S.order.map(function(u){return {u:u,c:streakInfo(u).cur}})
     .sort(function(a,b){return b.c-a.c||S.order.indexOf(a.u)-S.order.indexOf(b.u)});
-  return '<div class="skrow">'+todayStatusHTML()+arr.map(function(o){return skCard(o.u)}).join("")+'</div>';
+  return '<div class="tsw">'+todayStatusHTML()+'</div>';
 }
 
 function todayHTML(){
@@ -473,7 +504,7 @@ function slotHTML(date,uid){
   if(!d){
     if(uid===S.uid&&canUpload()&&date<=t&&date>=startOf(uid))
       return '<button class="slot empty add" data-act="add" data-date="'+date+'"><span class="plus" aria-hidden="true">+</span><span>להוסיף ציור</span></button>';
-    return '<div class="slot empty">'+(date===t?"עוד לא העלו":"לא צויר")+'</div>';
+    return "";
   }
   return '<div class="tile"><div class="slot pol"><div class="pimg"><button class="slot-img" data-act="open" data-id="'+esc(d.id)+'" aria-label="'+esc("ציור של "+nameOf(uid)+", "+fmtShort(date))+'">'+
     imgTag(d,"ציור של "+nameOf(uid))+'</button></div>'+
@@ -489,8 +520,9 @@ function daysHTML(){
   return '<section class="feed">'+dates.map(function(date){
     var ps=persons.filter(function(u){return startOf(u)<=date});
     var pr=promptShown(date);
+    var cells=ps.map(function(u){return slotHTML(date,u)}).filter(Boolean);
     return '<article class="day"><div class="day-head"><h3>'+(date===t?'היום':esc(fmtLong(date)))+'</h3>'+(pr?'<span class="dp">· '+esc(pr)+'</span>':'')+'</div>'+
-      '<div class="slots" style="--n:'+Math.min(ps.length,3)+'">'+ps.map(function(u){return slotHTML(date,u)}).join("")+'</div></article>';
+      '<div class="slots" style="--n:'+Math.min(cells.length,3)+'">'+cells.join("")+'</div></article>';
   }).join("")+'</section>';
 }
 
@@ -611,7 +643,7 @@ async function loadAll(){
     var res=await Promise.all([
       run(function(){return S.sb.from("drawings").select("*").order("date",{ascending:false}).limit(2000)}),
       run(function(){return S.sb.from("reactions").select("*").limit(10000)}),
-      run(function(){return S.sb.from("profiles").select("id,name,start_date,shape,color")}).catch(function(){return run(function(){return S.sb.from("profiles").select("id,name,start_date")})}),
+      run(function(){return S.sb.from("profiles").select("id,name,start_date,shape,color,favs")}).catch(function(){return run(function(){return S.sb.from("profiles").select("id,name,start_date,shape,color")}).catch(function(){return run(function(){return S.sb.from("profiles").select("id,name,start_date")})})}),
       run(function(){return S.sb.from("comments").select("*").order("created_at",{ascending:true}).limit(5000)})
     ]);
     var rx={},cm={};
@@ -621,8 +653,8 @@ async function loadAll(){
       return {id:r.date+"_"+r.user_id,uuid:r.id,uid:r.user_id,date:r.date,path:r.image_path,thumb:r.thumb_path,note:r.note||"",reactions:rx[r.id]||{},comments:cm[r.id]||[]};
     });
     S.names={};
-    S.starts={};S.looks={};
-    (res[2]||[]).forEach(function(p){S.names[p.id]=p.name||"";if(p.start_date)S.starts[p.id]=p.start_date;
+    S.starts={};S.looks={};S.favs={};
+    (res[2]||[]).forEach(function(p){S.names[p.id]=p.name||"";if(Array.isArray(p.favs))S.favs[p.id]=p.favs.slice(0,3);if(p.start_date)S.starts[p.id]=p.start_date;
       if(p.shape&&p.color&&SHAPES.indexOf(p.shape)>=0&&/^#[0-9a-fA-F]{6}$/.test(p.color))S.looks[p.id]={k:p.shape,c:p.color}});
     /* people removed from the group (no profile) are hidden everywhere; their drawings stay stored */
     if((res[2]||[]).length)S.drawings=S.drawings.filter(function(d){return S.names.hasOwnProperty(d.uid)});
@@ -631,6 +663,14 @@ async function loadAll(){
   }catch(e){
     S.err="load";
   }
+  render();
+}
+async function favSave(){
+  var arr=(S.favEdit||[]).slice(0,3);
+  try{
+    await run(function(){return S.sb.from("profiles").update({favs:arr}).eq("id",S.uid)});
+    S.favs[S.uid]=arr;S.favEdit=null;S.favMsg="";
+  }catch(e){S.favMsg="לא הצלחנו לשמור. נסה שוב עוד רגע."}
   render();
 }
 var loadTimer=null;
@@ -1377,9 +1417,13 @@ document.addEventListener("click",function(e){
     case "logout":if(S.sb)S.sb.auth.signOut();break;
     case "tab":S.tab=el.getAttribute("data-t");render();break;
     case "filter":S.filter=el.getAttribute("data-u");render();break;
-    case "gal-user":S.gal=true;S.galUid=el.getAttribute("data-uid");window.scrollTo(0,0);render();break;
+    case "gal-user":S.favEdit=null;S.favMsg="";S.gal=true;S.galUid=el.getAttribute("data-uid");window.scrollTo(0,0);render();break;
     case "gal-open":S.gal=true;S.galUid=S.uid;window.scrollTo(0,0);render();break;
-    case "gal-close":S.gal=false;S.galUid=null;window.scrollTo(0,0);render();break;
+    case "fav-edit":{var mi=S.drawings.filter(function(d){return d.uid===S.uid});var cur=favList(S.uid,mi.slice().sort(function(a,b){return a.date<b.date?1:-1}));S.favEdit=(S.favs[S.uid]&&S.favs[S.uid].length?cur.list:[]).map(function(d){return d.uuid});S.favMsg="";render();break}
+    case "fav-cancel":S.favEdit=null;S.favMsg="";render();break;
+    case "fav-pick":{var u=el.getAttribute("data-u"),ix=S.favEdit.indexOf(u);if(ix>=0)S.favEdit.splice(ix,1);else if(S.favEdit.length<3)S.favEdit.push(u);var y=window.scrollY;render();window.scrollTo(0,y);break}
+    case "fav-save":favSave();break;
+    case "gal-close":S.favEdit=null;S.favMsg="";S.gal=false;S.galUid=null;window.scrollTo(0,0);render();break;
     case "open":S.focusC=el.getAttribute("data-focus")==="c";openLb(el.getAttribute("data-id"));break;
     case "openday":
       var date=el.getAttribute("data-date");
