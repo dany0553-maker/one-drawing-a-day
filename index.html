@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>המחברת</title>
 <meta name="theme-color" content="#e8ecf4">
 <meta name="color-scheme" content="light">
@@ -15,6 +15,12 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Secular+One&display=swap">
 <link rel="stylesheet" href="style.css?v=3">
+<style>*{touch-action:manipulation}html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>
+<script>
+/* חסימת זום של הדפדפן (צביטה והקשה כפולה) */
+["gesturestart","gesturechange","gestureend"].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});
+document.addEventListener("touchmove",function(e){if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false});
+</script>
 </head>
 <body>
   <div class="wrap"><div id="app"></div></div>
