@@ -94,11 +94,48 @@ function emptyText(){
 }
 
 /* ---------- images ---------- */
-var urlCache={};
+/* הציורים פרטיים: כל תמונה מקבלת קישור חתום וזמני (7 ימים), שנשמר בדפדפן כדי שהמטמון של התמונות ימשיך לעבוד */
+var SIGN_TTL=7*86400,SIGN_KEY="signed-v1",DAY_MS=86400000;
+var signed=(function(){try{return JSON.parse(localStorage.getItem(SIGN_KEY)||"{}")||{}}catch(e){return {}}})();
+function saveSigned(){
+  var now=Date.now();Object.keys(signed).forEach(function(p){if(!(signed[p].exp>now))delete signed[p]});
+  try{localStorage.setItem(SIGN_KEY,JSON.stringify(signed))}catch(e){}
+}
 function pub(path){
   if(!path||!S.sb)return "";
-  if(!urlCache[path])urlCache[path]=S.sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-  return urlCache[path];
+  var s=signed[path],now=Date.now();
+  if(!s||!(s.exp>now+DAY_MS))needSign(path);
+  return s&&s.exp>now?s.url:"";
+}
+var signQ={},signT=null;
+function needSign(p){signQ[p]=1;clearTimeout(signT);signT=setTimeout(function(){var ps=Object.keys(signQ);signQ={};signPaths(ps).then(function(n){if(n)render()})},40)}
+async function signPaths(paths){
+  var now=Date.now(),seen={},want=paths.filter(function(p){if(!p||seen[p])return false;seen[p]=1;var s=signed[p];return !(s&&s.exp>now+DAY_MS)});
+  var n=0;
+  for(var i=0;i<want.length;i+=500){
+    var chunk=want.slice(i,i+500);
+    try{
+      var r=await S.sb.storage.from(BUCKET).createSignedUrls(chunk,SIGN_TTL);
+      (r.data||[]).forEach(function(x){var u=x.signedUrl||x.signedURL;if(u&&x.path){signed[x.path]={url:u,exp:now+(SIGN_TTL-3600)*1000};n++}});
+      /* מה שלא נחתם: לא לנסות שוב בדקה הקרובה */
+      chunk.forEach(function(p){if(!signed[p]||!(signed[p].exp>now))signed[p]={url:"",exp:now+60000}});
+    }catch(e){chunk.forEach(function(p){if(!signed[p])signed[p]={url:"",exp:now+60000}})}
+  }
+  if(want.length)saveSigned();
+  return n;
+}
+
+/* קובץ קטן וציבורי לווידג'ט באייפון: רק התאריכים שבהם ציירתי (בלי תמונות, בלי שמות) */
+var WIDGET_BUCKET="widget";
+async function publishWidget(){
+  if(!S.sb||!S.uid||!S.loaded)return;
+  var days=S.drawings.filter(function(d){return d.uid===S.uid}).map(function(d){return d.date}).sort().reverse().slice(0,400);
+  var body=JSON.stringify({v:1,days:days}),key="widget-sent:"+S.uid;
+  try{if(localStorage.getItem(key)===body)return}catch(e){}
+  try{
+    var r=await S.sb.storage.from(WIDGET_BUCKET).upload(S.uid+"/streak.json",new Blob([body],{type:"application/json"}),{upsert:true,cacheControl:"60",contentType:"application/json"});
+    if(r&&!r.error){try{localStorage.setItem(key,body)}catch(e){}}
+  }catch(e){}
 }
 function thumbUrl(d){return pub(d.thumb||d.path)}
 function imgTag(d,alt,full){
@@ -659,6 +696,9 @@ async function loadAll(){
     /* people removed from the group (no profile) are hidden everywhere; their drawings stay stored */
     if((res[2]||[]).length)S.drawings=S.drawings.filter(function(d){return S.names.hasOwnProperty(d.uid)});
     S.loaded=true;S.err="";S.lastLoad=Date.now();
+    var paths=[];S.drawings.forEach(function(d){if(d.thumb)paths.push(d.thumb);if(d.path)paths.push(d.path)});
+    try{await signPaths(paths)}catch(e){}
+    publishWidget();
     if(!S.asked&&S.uid&&!hasLook(S.uid)){S.asked=true;setTimeout(function(){openStart(true)},300)}
   }catch(e){
     S.err="load";
