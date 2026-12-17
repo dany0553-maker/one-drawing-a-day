@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Secular+One&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <style>*{touch-action:manipulation}html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>
 <script>
 /* חסימת זום של הדפדפן (צביטה והקשה כפולה) */
@@ -30,12 +30,13 @@ document.addEventListener("touchmove",function(e){if(e.touches.length>1||(e.scal
   <div id="toast-root"></div>
   <input type="file" id="file-input" accept="image/*" multiple hidden>
   <input type="file" id="cam-input" accept="image/*" capture="environment" hidden>
+  <input type="file" id="scan-gal-input" accept="image/*" hidden>
   <input type="file" id="scan-input" accept="image/*" capture="environment" hidden>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
   <script src="prompts.js?v=3"></script>
-  <script src="app.js?v=4"></script>
-  <script src="motion.js?v=2"></script>
+  <script src="app.js?v=5"></script>
+  <script src="motion.js?v=3"></script>
 </body>
 </html>

@@ -14,6 +14,7 @@ var fMonth=new Intl.DateTimeFormat("he-IL",{month:"long",year:"numeric"});
 var fCm=new Intl.DateTimeFormat("he-IL",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 var fmtLong=function(s){return fLong.format(parse(s))};
 var fmtShort=function(s){return fShort.format(parse(s))};
+var fmtDot=function(s){var p=String(s).split('-');return p[2]+'.'+p[1]+'.'+p[0]};
 
 var REACTS=["❤️","😍","🔥","👏","🤯"];
 var COL={b:"var(--p0)",p:"var(--p1)",y:"var(--p2)",g:"var(--p3)",r:"var(--red)"};
@@ -23,7 +24,7 @@ var SHAPES=["tri","circ","dia","half","sq","zig"];
 var BUCKET="drawings";
 var START=/^\d{4}-\d{2}-\d{2}$/.test(CFG.START_DATE||"")?CFG.START_DATE:null;
 
-var S={favs:{},favEdit:null,favMsg:"",sb:null,uid:null,view:"boot",
+var S={unf:new Set(),scope:"following",favs:{},favEdit:null,favMsg:"",sb:null,uid:null,view:"boot",
   authMode:"login",authEmail:"",
   drawings:[],byId:{},names:{},starts:{},looks:{},order:[],first:null,authStart:"",
   loaded:false,err:"",lastLoad:0,
@@ -155,7 +156,24 @@ function compute(){
   S.first=min;
   if(S.filter!=="all"&&!set.has(S.filter))S.filter="all";
 }
-function visible(){if(S.gal&&S.uid)return S.drawings.filter(function(d){return d.uid===(S.galUid||S.uid)});return S.drawings.filter(function(d){return S.filter==="all"||d.uid===S.filter})}
+function followed(u){return u===S.uid||S.scope==="all"||!S.unf.has(u)}
+function visible(){if(S.gal&&S.uid)return S.drawings.filter(function(d){return d.uid===(S.galUid||S.uid)});return S.drawings.filter(function(d){return (S.filter==="all"||d.uid===S.filter)&&followed(d.uid)})}
+var UNF_KEY="unf-v1";
+function unfLoadLocal(){try{var a=JSON.parse(localStorage.getItem(UNF_KEY)||"[]");if(Array.isArray(a))S.unf=new Set(a)}catch(e){}}
+async function unfSave(){
+  var arr=Array.from(S.unf);
+  try{localStorage.setItem(UNF_KEY,JSON.stringify(arr))}catch(e){}
+  try{await run(function(){return S.sb.from("profiles").update({unfollow:arr}).eq("id",S.uid)})}catch(e){if(!S.unfWarned){S.unfWarned=true;toast("נשמר בטלפון הזה בלבד")}}
+}
+unfLoadLocal();
+function followListHTML(){
+  var others=S.order.filter(function(u){return u!==S.uid});
+  if(!others.length)return "";
+  return '<div class="fol" id="fol-box"><div class="lb-date">את מי אני רואה</div>'+others.map(function(u){
+    var on=!S.unf.has(u);
+    return '<div class="fol-row">'+marker(u,22)+'<b>'+esc(nameOf(u))+'</b><button type="button" class="fol-b'+(on?' on':'')+'" data-act="follow-toggle" data-u="'+esc(u)+'" aria-pressed="'+on+'">'+(on?"עוקב ✓":"לעקוב")+'</button></div>';
+  }).join("")+'</div>';
+}
 function lbList(){
   return visible().slice().sort(function(a,b){
     if(a.date===b.date)return S.order.indexOf(a.uid)-S.order.indexOf(b.uid);
@@ -184,7 +202,7 @@ function render(){
   if(!S.loaded&&!S.err){
     html+='<div class="note-box">טוען את הספר…</div>';
   }else if(S.loaded){
-    html+=todayHTML()+streaksHTML()+controlsHTML()+(S.tab==="days"?daysHTML():S.tab==="year"?yearHTML():calHTML());
+    html+=todayHTML()+streaksHTML()+controlsHTML()+daysHTML();
   }
   $("#app").innerHTML=html;
   fab.hidden=!(S.loaded&&canUpload())||S.sheet||!!S.lb;
@@ -504,10 +522,9 @@ function yearHTML(){
 }
 
 function controlsHTML(){
-  return '<section class="controls"><div class="seg" role="group" aria-label="תצוגה">'+
-    '<button data-act="tab" data-t="days" aria-pressed="'+(S.tab==="days")+'">פיד</button>'+
-    '<button data-act="tab" data-t="cal" aria-pressed="'+(S.tab==="cal")+'">לוח שנה</button>'+
-    '<button data-act="tab" data-t="year" aria-pressed="'+(S.tab==="year")+'">שנה</button></div></section>';
+  return '<section class="controls"><div class="seg" role="group" aria-label="מי להציג">'+
+    '<button data-act="scope" data-s="following" aria-pressed="'+(S.scope==="following")+'">עוקבים</button>'+
+    '<button data-act="scope" data-s="all" aria-pressed="'+(S.scope==="all")+'">כולם</button></div></section>';
 }
 
 function emptyHTML(){
@@ -552,13 +569,13 @@ function daysHTML(){
   var vis=visible();
   if(!vis.length)return emptyHTML();
   var dates=Array.from(new Set(vis.map(function(d){return d.date}))).sort().reverse();
-  var persons=S.filter==="all"?S.order:[S.filter];
+  var persons=(S.filter==="all"?S.order:[S.filter]).filter(followed);
   var t=ymd(new Date());
   return '<section class="feed">'+dates.map(function(date){
     var ps=persons.filter(function(u){return startOf(u)<=date});
     var pr=promptShown(date);
     var cells=ps.map(function(u){return slotHTML(date,u)}).filter(Boolean);
-    return '<article class="day"><div class="day-head"><h3>'+(date===t?'היום':esc(fmtLong(date)))+'</h3>'+(pr?'<span class="dp">· '+esc(pr)+'</span>':'')+'</div>'+
+    return '<article class="day"><div class="day-head"><h3>'+esc(fmtDot(date))+'</h3>'+(pr?'<span class="dp">· '+esc(pr)+'</span>':'')+'</div>'+
       '<div class="slots" style="--n:'+Math.min(cells.length,3)+'">'+cells.join("")+'</div></article>';
   }).join("")+'</section>';
 }
@@ -630,9 +647,8 @@ function renderLb(){
       '<button class="btn'+(S.pendingDel===d.id?' danger':'')+'" data-act="delete">'+(S.pendingDel===d.id?"לחצו שוב למחיקה":"מחיקה")+'</button>';
   }
   $("#lb-root").innerHTML='<div class="lb" data-act="lb-bg" role="dialog" aria-modal="true" aria-label="ציור"><div class="lb-box">'+
-    '<div class="lb-top"><button class="icon lb-close" data-act="lb-close" aria-label="סגירה">×</button><span class="pos">'+(i+1)+' / '+list.length+'</span></div>'+
-    '<div class="lb-stage" id="lb-stage">'+imgTag(d,"ציור של "+nameOf(d.uid),true)+'</div>'+
-    '<div class="lb-hint">החליקו הצידה למעבר בין ציורים</div>'+
+    '<div class="lb-top"><button class="icon lb-close" data-act="lb-close" aria-label="סגירה">×</button><div class="lb-bars" id="lb-bars">'+barsHTML(list,i)+'</div></div>'+
+    '<div class="lb-stage" id="lb-stage"><div class="lb-track" id="lb-track">'+slideHTML(list[i-1],-1)+slideHTML(d,0)+slideHTML(list[i+1],1)+'</div></div>'+
     '<div class="lb-info"><div class="lb-meta"><span class="pill">'+marker(d.uid,14)+esc(nameOf(d.uid))+'</span>'+(promptShown(d.date)?'<span class="lb-prompt">'+esc(promptShown(d.date))+'</span>':'')+'</div>'+
     '<div class="lb-date">'+esc(fmtLong(d.date))+' · יום '+n+'</div>'+
     '<p class="lb-note'+(d.note?"":" none")+'">'+(d.note?esc(d.note):"אין הערה")+'</p>'+
@@ -640,6 +656,46 @@ function renderLb(){
     (cms?'<div class="cms">'+cms+'</div>':'')+form+
     (acts?'<div class="lb-acts">'+acts+'</div>':"")+'</div></div></div>';
   if(keep){var ni=$("#cm-in");if(ni){ni.value=keep.v;if(keep.f)ni.focus()}}
+  lbStageEvents();lbUpgrade();
+}
+var FULLOK={};
+function barsHTML(list,i){
+  var d=list[i],same=list.filter(function(x){return x.date===d.date});
+  var k=same.indexOf(d);
+  return same.map(function(x,n){return '<i class="'+(n<=k?'on':'')+'"></i>'}).join("");
+}
+function slideHTML(d,off){
+  if(!d)return '<div class="lb-sl" style="left:'+(off*100)+'%"></div>';
+  var f=pub(d.path),th=thumbUrl(d),ok=FULLOK[f];
+  return '<div class="lb-sl" style="left:'+(off*100)+'%"><img src="'+esc(ok?f:th)+'" data-full="'+esc(f)+'" alt="'+esc("ציור של "+nameOf(d.uid))+'" draggable="false" decoding="async"></div>';
+}
+function lbUpgrade(){
+  document.querySelectorAll("#lb-track img[data-full]").forEach(function(im){
+    var f=im.getAttribute("data-full");if(!f||FULLOK[f]||im.getAttribute("src")===f)return;
+    var p=new Image();p.onload=function(){FULLOK[f]=1;if(im.isConnected)im.src=f};p.src=f;
+  });
+}
+var lbDrag=null;
+function lbStageEvents(){
+  var st=$("#lb-stage"),tk=$("#lb-track");if(!st||!tk||st.__ev)return;st.__ev=1;
+  st.addEventListener("pointerdown",function(e){if(S.editing)return;lbDrag={x:e.clientX,y:e.clientY,t:performance.now(),dx:0,on:false,id:e.pointerId}});
+  st.addEventListener("pointermove",function(e){
+    if(!lbDrag)return;var dx=e.clientX-lbDrag.x,dy=e.clientY-lbDrag.y;
+    if(!lbDrag.on){if(Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)){lbDrag.on=true;try{st.setPointerCapture(lbDrag.id)}catch(x){}}else return}
+    var list=lbList(),i=list.findIndex(function(d){return d.id===S.lb});
+    var edge=(dx>0&&i<=0)||(dx<0&&i>=list.length-1);
+    lbDrag.dx=edge?dx/3:dx;tk.style.transition="none";tk.style.transform="translateX("+lbDrag.dx+"px)";
+  });
+  var end=function(){
+    if(!lbDrag)return;var g=lbDrag;lbDrag=null;if(!g.on)return;
+    var W=st.clientWidth,v=g.dx/(performance.now()-g.t),list=lbList(),i=list.findIndex(function(d){return d.id===S.lb});
+    var dir=0;if(Math.abs(g.dx)>W*.22||Math.abs(v)>.45){dir=g.dx<0?1:-1}
+    if(dir&&(i+dir<0||i+dir>=list.length))dir=0;
+    tk.style.transition="transform .32s cubic-bezier(.2,.8,.2,1)";
+    tk.style.transform="translateX("+(dir?-dir*W:0)+"px)";
+    if(dir){setTimeout(function(){if(!S.lb)return;S.lb=list[i+dir].id;S.editing=false;S.pendingDel=null;renderLb()},300)}
+  };
+  st.addEventListener("pointerup",end);st.addEventListener("pointercancel",end);
 }
 function lbStep(dir){
   var list=lbList();
@@ -681,10 +737,11 @@ async function loadAll(){
       run(function(){return S.sb.from("drawings").select("*").order("date",{ascending:false}).limit(2000)}),
       run(function(){return S.sb.from("reactions").select("*").limit(10000)}),
       run(function(){return S.sb.from("profiles").select("id,name,start_date,shape,color,favs")}).catch(function(){return run(function(){return S.sb.from("profiles").select("id,name,start_date,shape,color")}).catch(function(){return run(function(){return S.sb.from("profiles").select("id,name,start_date")})})}),
+      run(function(){return S.sb.from("profiles").select("id,unfollow")}).catch(function(){return null}),
       run(function(){return S.sb.from("comments").select("*").order("created_at",{ascending:true}).limit(5000)})
     ]);
     var rx={},cm={};
-    (res[3]||[]).forEach(function(c){(cm[c.drawing_id]=cm[c.drawing_id]||[]).push({id:c.id,uid:c.user_id,body:c.body,at:c.created_at})});
+    (res[4]||[]).forEach(function(c){(cm[c.drawing_id]=cm[c.drawing_id]||[]).push({id:c.id,uid:c.user_id,body:c.body,at:c.created_at})});
     (res[1]||[]).forEach(function(r){(rx[r.drawing_id]=rx[r.drawing_id]||{})[r.user_id]=r.emoji});
     S.drawings=(res[0]||[]).map(function(r){
       return {id:r.date+"_"+r.user_id,uuid:r.id,uid:r.user_id,date:r.date,path:r.image_path,thumb:r.thumb_path,note:r.note||"",reactions:rx[r.id]||{},comments:cm[r.id]||[]};
@@ -695,6 +752,7 @@ async function loadAll(){
       if(p.shape&&p.color&&SHAPES.indexOf(p.shape)>=0&&/^#[0-9a-fA-F]{6}$/.test(p.color))S.looks[p.id]={k:p.shape,c:p.color}});
     /* people removed from the group (no profile) are hidden everywhere; their drawings stay stored */
     if((res[2]||[]).length)S.drawings=S.drawings.filter(function(d){return S.names.hasOwnProperty(d.uid)});
+    (function(){var me=(res[3]||[]).filter(function(p){return p.id===S.uid})[0];if(me&&Array.isArray(me.unfollow)){S.unf=new Set(me.unfollow);try{localStorage.setItem(UNF_KEY,JSON.stringify(me.unfollow))}catch(e){}}})();
     S.loaded=true;S.err="";S.lastLoad=Date.now();
     var paths=[];S.drawings.forEach(function(d){if(d.thumb)paths.push(d.thumb);if(d.path)paths.push(d.path)});
     try{await signPaths(paths)}catch(e){}
@@ -953,8 +1011,7 @@ function openChooser(){
   chooserRoot().innerHTML='<div class="sheet ch" data-act="ch-bg"><div class="sheet-box" role="dialog" aria-modal="true" aria-label="ציור חדש">'+
     '<div class="sheet-head"><h2>ציור חדש</h2><button class="icon" data-act="ch-close" aria-label="סגירה">×</button></div>'+
     chOpt("ch-scan",ICO.scan,"סריקת הציור","צלמו את הדף, והוא יתיישר ויתחדד",true)+
-    chOpt("ch-cam",ICO.cam,"צילום תמונה","צילום רגיל, בלי עיבוד")+
-    chOpt("ch-gal",ICO.gal,"בחירה מהגלריה","תמונות או סריקות שכבר יש לכם")+'</div></div>';
+    chOpt("ch-gal",ICO.gal,"בחירה מהגלריה","תמונה מהגלריה, שתעבור סריקה")+'</div></div>';
 }
 function closeChooser(keepPref){
   chooserRoot().innerHTML="";
@@ -1225,6 +1282,7 @@ function openStart(first){
     '<div class="sheet-head"><h2>'+(first===true?"בחרו צורה וצבע":"ההגדרות שלי")+'</h2><button class="icon" data-act="start-close" aria-label="סגירה">×</button></div>'+
     '<p class="hint">הצורה והצבע שלך מסמנים אותך בכל מקום באפליקציה, והם לא ישתנו כשמצטרפים אחרים.</p>'+
     pickerHTML(S.setShape,S.setColor,"set")+
+    (first===true?'':followListHTML())+
     '<div><label for="start-in" class="lb-date">תאריך הציור הראשון</label><input id="start-in" class="note-in" type="date" max="'+t+'" value="'+esc(startOf(S.uid))+'"></div>'+
     (first===true?'':pnHTML())+
     '<p class="msg" id="start-msg" role="alert"></p>'+(first===true?'':'<button type="button" class="btn logout" data-act="logout">התנתקות '+PNI.out+'</button>')+
@@ -1455,7 +1513,8 @@ document.addEventListener("click",function(e){
     case "reload":location.reload();break;
     case "authmode":S.authMode=S.authMode==="login"?"signup":"login";render();break;
     case "logout":if(S.sb)S.sb.auth.signOut();break;
-    case "tab":S.tab=el.getAttribute("data-t");render();break;
+    case "scope":S.scope=el.getAttribute("data-s");render();break;
+    case "follow-toggle":{var fu=el.getAttribute("data-u");if(S.unf.has(fu))S.unf.delete(fu);else S.unf.add(fu);var fb=document.getElementById("fol-box");if(fb){var tmp=document.createElement("div");tmp.innerHTML=followListHTML();fb.parentNode.replaceChild(tmp.firstChild,fb)}render();unfSave();break}
     case "filter":S.filter=el.getAttribute("data-u");render();break;
     case "gal-user":S.favEdit=null;S.favMsg="";S.gal=true;S.galUid=el.getAttribute("data-uid");window.scrollTo(0,0);render();break;
     case "gal-open":S.gal=true;S.galUid=S.uid;window.scrollTo(0,0);render();break;
@@ -1474,7 +1533,7 @@ document.addEventListener("click",function(e){
     case "pick":openChooser();break;
     case "ch-scan":closeChooser(true);$("#scan-input").click();break;
     case "ch-cam":closeChooser(true);$("#cam-input").click();break;
-    case "ch-gal":closeChooser(true);$("#file-input").click();break;
+    case "ch-gal":closeChooser(true);$("#scan-gal-input").click();break;
     case "ch-close":closeChooser();break;
     case "sc-cancel":closeScan();break;
     case "sc-go":scanGo();break;
@@ -1538,6 +1597,11 @@ $("#cam-input").addEventListener("change",function(e){
   if(files&&files.length)openSheetWith(files);
   e.target.value="";
 });
+$("#scan-gal-input").addEventListener("change",function(e){
+  var f=e.target.files&&e.target.files[0];
+  e.target.value="";
+  if(f)startScan(f);
+});
 $("#scan-input").addEventListener("change",function(e){
   var f=e.target.files&&e.target.files[0];
   e.target.value="";
@@ -1559,14 +1623,6 @@ document.addEventListener("keydown",function(e){
     else if(e.key==="ArrowRight")lbStep(-1);
   }
 });
-
-var tx=null;
-document.addEventListener("touchstart",function(e){if(S.lb&&!S.editing&&e.touches.length===1)tx=e.touches[0].clientX;else tx=null},{passive:true});
-document.addEventListener("touchend",function(e){
-  if(tx==null||!S.lb)return;
-  var dx=e.changedTouches[0].clientX-tx;tx=null;
-  if(Math.abs(dx)>60)lbStep(dx<0?1:-1);
-},{passive:true});
 
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState==="visible"&&S.view==="app"&&!S.sheet&&Date.now()-S.lastLoad>30000)loadAll();

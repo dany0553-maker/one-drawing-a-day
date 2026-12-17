@@ -61,7 +61,7 @@ document.addEventListener("click",function(e){
     if(!r1.width)return;
     var t0=Date.now();
     setTimeout(function(){
-      var img=document.querySelector("#lb-root .lb-stage img");
+      var img=document.querySelector("#lb-root .lb-sl:nth-child(2) img");
       if(!img)return;
       function run(){
         if(Date.now()-t0>1800)return;
