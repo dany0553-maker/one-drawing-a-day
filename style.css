@@ -537,3 +537,14 @@ input,textarea,select{font-size:16px !important}
 .gall{font-weight:800;margin:0 4px 8px}
 .gcell.fsel{outline:4px solid #f7b928;outline-offset:-4px}
 .fbadge{position:absolute;top:4px;inset-inline-end:4px;width:24px;height:24px;border-radius:50%;background:#f7b928;color:#1d2230;font-weight:800;display:grid;place-items:center;font-size:13px}
+
+/* motion */
+.sk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.sk-c{aspect-ratio:4/5;border-radius:12px;background:var(--surface2)}
+@media (prefers-reduced-motion:no-preference){
+  .sk-c{animation:skpulse 1.1s ease-in-out infinite}
+  .sk-c:nth-child(2n){animation-delay:.15s}.sk-c:nth-child(3n){animation-delay:.3s}
+  @keyframes skpulse{50%{opacity:.4}}
+  .btn,.nbtn,.seg button,.qc,.react,.icon,.thumb,.linkbtn{transition:transform .16s cubic-bezier(.34,1.56,.64,1),background-color .15s}
+  .btn:active,.nbtn:active,.seg button:active,.qc:active,.react:active,.icon:active,.thumb:active{transform:translateY(2px) scale(.94)}
+}
