@@ -1,7 +1,7 @@
 // Service worker מינימלי: שומר את קובצי האפליקציה כדי שתיפתח מהר ותהיה ניתנת להתקנה.
 // הציורים עצמם וה-API של Supabase לא עוברים דרכו.
-var CACHE = "drawing-a-day-v10";
-var SHELL = ["./", "index.html", "style.css", "app.js", "motion.js", "prompts.js", "config.js", "manifest.webmanifest",
+var CACHE = "drawing-a-day-v11";
+var SHELL = ["./", "index.html", "style.css", "app.js", "motion.js", "back.js", "prompts.js", "config.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", function (e) {
